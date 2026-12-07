@@ -1,10 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
   <rect width="320" height="320" rx="64" fill="#5a2a6e"/>
 
-  <!-- Pager antenna and page signal -->
+  <!-- Pager antenna -->
   <rect x="214" y="24" width="14" height="48" rx="6" fill="#c9d3e6"/>
   <circle cx="221" cy="25" r="10" fill="#ffd447"/>
-  <path d="M248 28q16 16 0 32M263 16q31 28 0 56" fill="none" stroke="#ffd447" stroke-width="9" stroke-linecap="round"/>
 
   <!-- Handheld body -->
   <rect x="38" y="68" width="244" height="232" rx="30" fill="#2a2f4a"/>
