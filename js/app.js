@@ -1,12 +1,13 @@
-// The desktop: icons, one window per game, the taskbar and the main loop.
-// Only the window in front runs; the others pause and keep their game.
+// The desktop: icons, one window per game or app, the taskbar and the main
+// loop. Only the window in front runs; the others pause and keep their state.
 (() => {
   'use strict';
 
   const A = window.Arcade;
   const SCORES = 'night_shift_arcade_v2';
-  const THEME = 'night_shift_arcade_theme';
-  const ORDER = ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'];
+  const GAMES = ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'];
+  const ORDER = ['computer', ...GAMES, 'control'];
+  const find = id => A.games[id] || A.apps[id];
   const BEST_LABEL = { pagers: 'Best', ecg: 'Best', dash: 'Best', defense: 'Best wave', minesweeper: 'Wins' };
 
   const $ = selector => document.querySelector(selector);
@@ -51,8 +52,8 @@
 
   // ---- Windows ----
 
-  function build(game) {
-    const el = element('section', `window window-${game.id}`);
+  function build(game, page) {
+    const el = element('section', `window window-${game.id}${game.app ? ' window-app' : ''}`);
     el.setAttribute('aria-label', game.title);
     el.innerHTML = `
       <header class="titlebar">
@@ -70,7 +71,9 @@
       </div>
       <p class="hint"></p>`;
     el.querySelector('h2').append(A.icon(game.icon, 18), game.title);
-    el.querySelector('.hint').textContent = game.hint;
+    el.querySelector('.hint').textContent = game.hint || '';
+    // Apps have no score, restart button or hint line.
+    if (game.app) el.querySelectorAll('.status, .hint, .tb-restart').forEach(part => { part.hidden = true; });
 
     const view = {
       game, el, tab: element('button', 'task'),
@@ -86,7 +89,12 @@
     tabs.append(view.tab);
 
     if (game.view) {
-      view.play = game.view(view.body, { win: () => { scores[game.id] = (scores[game.id] || 0) + 1; save(); } });
+      view.play = game.view(view.body, {
+        page,
+        settings: A.settings,
+        resetScores,
+        win: () => { scores[game.id] = (scores[game.id] || 0) + 1; save(); }
+      });
     } else {
       canvasView(view);
     }
@@ -247,9 +255,15 @@
     }
   }
 
-  function open(id) {
-    closeStart();
-    const view = windows.get(id) || build(A.games[id]);
+  function open(id, page) {
+    closePopups();
+    let view = windows.get(id);
+    if (!view) {
+      view = build(find(id), page);
+      A.sfx('open');
+    } else if (page && view.play.show) {
+      view.play.show(page);
+    }
     view.el.hidden = false;
     focus(view);
     render(view);
@@ -276,6 +290,8 @@
   // Closing ends that game; the best score is already saved.
   function close(view) {
     minimize(view);
+    if (view.play.destroy) view.play.destroy();
+    A.sfx('close');
     view.el.remove();
     view.tab.remove();
     windows.delete(view.game.id);
@@ -284,6 +300,7 @@
   // ---- Main loop ----
 
   function render(view) {
+    if (view.game.app) return;
     if (view.canvas) {
       // Draw at the real pixel size so it stays sharp.
       const wanted = Math.max(1, Math.min(3, Math.ceil((view.canvas.clientWidth * window.devicePixelRatio) / A.W)));
@@ -317,7 +334,7 @@
   // ---- Keyboard ----
 
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeStart();
+    if (e.key === 'Escape') closePopups();
     if (!active || !active.canvas || e.ctrlKey || e.metaKey || e.altKey) return;
     // Let focused buttons keep their own space and enter keys.
     if (e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
@@ -334,49 +351,50 @@
 
   // ---- Start menu and tray ----
 
-  function closeStart() {
+  const volume = $('#volume');
+  const speaker = $('#sound');
+  const level = $('#volume-level');
+  const mute = $('#volume-mute');
+
+  function closePopups() {
     startMenu.hidden = true;
     startButton.setAttribute('aria-expanded', 'false');
+    volume.hidden = true;
+    speaker.setAttribute('aria-expanded', 'false');
   }
 
-  startButton.addEventListener('click', () => {
-    startMenu.hidden = !startMenu.hidden;
-    startButton.setAttribute('aria-expanded', String(!startMenu.hidden));
-  });
+  function toggle(popup, opener) {
+    const show = popup.hidden;
+    closePopups();
+    popup.hidden = !show;
+    opener.setAttribute('aria-expanded', String(show));
+  }
+
+  startButton.addEventListener('click', () => toggle(startMenu, startButton));
+  speaker.addEventListener('click', () => toggle(volume, speaker));
   document.addEventListener('pointerdown', e => {
-    if (!e.target.closest('#start-menu, #start')) closeStart();
+    if (!e.target.closest('#start-menu, #start, #volume, #sound')) closePopups();
   });
-  $('#reset-scores').addEventListener('click', () => {
+
+  function showSound() {
+    const now = window.ArcadeSound.get();
+    speaker.replaceChildren(A.icon(now.muted || !now.volume ? 'soundOff' : 'soundOn', 18));
+    level.value = now.volume;
+    mute.checked = now.muted;
+  }
+  level.addEventListener('change', () => {
+    window.ArcadeSound.set({ volume: Number(level.value) });
+    A.sfx('good');
+  });
+  mute.addEventListener('change', () => window.ArcadeSound.set({ muted: mute.checked }));
+  window.addEventListener('arcade-sound', showSound);
+  $('#volume-more').addEventListener('click', () => open('control', 'sounds'));
+
+  function resetScores() {
     scores = {};
     save();
-    for (const view of windows.values()) view.play.restart();
-    closeStart();
-  });
-
-  function toggle(button, on, icon, label) {
-    button.replaceChildren(A.icon(icon, 18));
-    button.setAttribute('aria-pressed', String(on));
-    button.setAttribute('aria-label', label);
-    button.title = label;
+    for (const view of windows.values()) if (view.play.restart) view.play.restart();
   }
-
-  const sound = $('#sound');
-  const showSound = () => {
-    const on = window.ArcadeSound.isEnabled();
-    toggle(sound, on, on ? 'soundOn' : 'soundOff', 'Sound');
-  };
-  sound.addEventListener('click', () => {
-    window.ArcadeSound.setEnabled(!window.ArcadeSound.isEnabled());
-    showSound();
-  });
-
-  const theme = $('#theme');
-  function setTheme(name) {
-    document.documentElement.dataset.theme = name;
-    toggle(theme, name === 'dark', name === 'dark' ? 'moon' : 'sun', 'Dark theme');
-    try { localStorage.setItem(THEME, name); } catch {}
-  }
-  theme.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 
   const clock = $('#clock');
   function tick() {
@@ -385,17 +403,17 @@
   }
 
   for (const id of ORDER) {
-    const game = A.games[id];
-    $('#icons').append(launcher(game, 'shortcut', 48));
-    $('#start-games').append(launcher(game, 'start-item', 22));
+    const item = find(id);
+    $('#icons').append(launcher(item, 'shortcut', 48));
+    $('#start-games').append(launcher(item, 'start-item', 22));
   }
-  let saved = null;
-  try { saved = localStorage.getItem(THEME); } catch {}
-  setTheme(saved === 'dark' ? 'dark' : 'light');
+  A.settings.apply();
   showSound();
   tick();
+  // Browsers only allow sound after the first press.
+  document.addEventListener('pointerdown', () => A.sfx('startup'), { once: true });
   // A link such as index.html#defense opens that game directly.
   const wanted = location.hash.slice(1);
-  if (A.games[wanted]) open(wanted);
+  if (find(wanted)) open(wanted);
   requestAnimationFrame(loop);
 })();

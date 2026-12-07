@@ -83,6 +83,46 @@
       '..kwggggwk..', '..kwgwwgwk..', '..kwwwwwwk..', '..kgggwggk..',
       '..kggwwwgk..', '..kgggwggk..', '..kwwwwwwk..', '...kkkkkk...'
     ],
+    computer: [
+      '.kkkkkkkkkk.', '.kssssssssk.', '.ksbbbbbbsk.', '.ksbccbbbsk.',
+      '.ksbcbbbbsk.', '.ksbbbbbbsk.', '.kssssssssk.', '.kkkkkkkkkk.',
+      '....kddk....', '.kkkkkkkkkk.', '.kswswswssk.', '.kkkkkkkkkk.'
+    ],
+    folder: [
+      '............', '.kkkk.......', 'kyyyyk......', 'kyyyyykkkkk.',
+      'kyyyyyyyyyyk', 'kooooooooook', 'kyyyyyyyyyyk', 'kyyyyyyyyyyk',
+      'kyyyyyyyyyyk', 'kyyyyyyyyyyk', 'kkkkkkkkkkkk', '............'
+    ],
+    disk: [
+      '............', '............', '.kkkkkkkkkk.', 'kssssssssssk',
+      'kswwwwwwwwsk', 'kssssssssssk', 'kddddddddddk', 'kdkkkkkddgdk',
+      'kddddddddddk', '.kkkkkkkkkk.', '............', '............'
+    ],
+    textfile: [
+      '..kkkkkk....', '..kwwwwkk...', '..kwwwwkwk..', '..kwwwwkkkk.',
+      '..kwddddwwk.', '..kwwwwwwwk.', '..kwdddddwk.', '..kwwwwwwwk.',
+      '..kwdddwwwk.', '..kwwwwwwwk.', '..kkkkkkkkk.', '............'
+    ],
+    picture: [
+      '............', 'kkkkkkkkkkkk', 'kwwwwwwwwwwk', 'kwccccccyywk',
+      'kwccccccyywk', 'kwcccgcccccw', 'kwccgggccccw', 'kwcgggggcgcw',
+      'kwGGGGGGGGGw', 'kwwwwwwwwwwk', 'kkkkkkkkkkkk', '............'
+    ],
+    panel: [
+      'kkkkkkkkkkkk', 'kbbbbbbbbbbk', 'kkkkkkkkkkkk', 'kwwwwwwwwwwk',
+      'kwdrdwwdddwk', 'kwdrdwwwwwwk', 'kwwwwwwwwwwk', 'kwdddwwdgdwk',
+      'kwwwwwwdgdwk', 'kwwwwwwwwwwk', 'kkkkkkkkkkkk', '............'
+    ],
+    speaker: [
+      '............', '.....kk.....', '....ksk..k..', '.kkksskk..k.',
+      '.kddsskk.k.k', '.kddsskk.k.k', '.kddsskk.k.k', '.kddsskk.k.k',
+      '.kkksskk..k.', '....ksk..k..', '.....kk.....', '............'
+    ],
+    info: [
+      '....kkkk....', '..kkbbbbkk..', '.kbbbwwbbbk.', '.kbbbwwbbbk.',
+      'kbbbbbbbbbbk', 'kbbbwwwbbbbk', 'kbbbbwwbbbbk', 'kbbbbwwbbbbk',
+      '.kbbbwwbbbk.', '.kbbwwwwbbk.', '..kkbbbbkk..', '....kkkk....'
+    ],
     door: [
       'kkkkkkkkkkkk', 'kbbbbbkbbbbk', 'kbcccbkbcccb', 'kbcccbkbcccb',
       'kbbbbbkbbbbk', 'kbbwwbkbbbbk', 'kbwrrwkbbbbk', 'kbbwwbkbbbbk',

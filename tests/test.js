@@ -4,6 +4,7 @@ const assert = require('node:assert');
 
 require('../js/kit.js');
 require('../js/sprites.js');
+require('../js/drive.js');
 ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'].forEach(name => require(`../js/games/${name}.js`));
 
 const A = globalThis.Arcade;
@@ -242,6 +243,30 @@ const checks = {
     }
   },
 
+  async 'drives: folders, unique names, rename, usage and delete'() {
+    const drive = A.createDrive(A.memoryStore());
+    await drive.start();
+    assert.deepStrictEqual((await drive.list('C:')).map(n => n.name), ['My Documents', 'My Pictures']);
+    assert.deepStrictEqual(await drive.list('D:'), []);
+
+    const folder = await drive.add({ parent: 'D:', name: 'Saves', type: 'folder' });
+    const first = await drive.add({ parent: folder.id, name: 'note.txt', mime: 'text/plain', data: 'hello' });
+    const second = await drive.add({ parent: folder.id, name: 'note.txt', mime: 'text/plain', data: '' });
+    assert.strictEqual(second.name, 'note (2).txt');
+    await drive.write(second.id, 'four');
+    assert.strictEqual(await drive.used('D:'), 9);
+    await drive.rename(second.id, 'note.txt');
+    assert.strictEqual((await drive.get(second.id)).name, 'note (2).txt');
+    await drive.rename(first.id, 'a/b:c');
+    assert.strictEqual((await drive.get(first.id)).name, 'a b c');
+    const where = await drive.path(first.id);
+    assert.deepStrictEqual([where.drive, where.chain.map(n => n.name)], ['D:', ['Saves', 'a b c']]);
+
+    await drive.remove(folder.id);
+    assert.strictEqual(await drive.get(first.id), null);
+    await assert.rejects(drive.add({ parent: 'C:', name: 'big', data: { size: 30 * 1024 * 1024 } }), /25 MB/);
+  },
+
   'sweeper: first click is safe and a full clear wins'() {
     for (let n = 0; n < 50; n++) {
       const board = minesweeper.newBoard('easy');
@@ -301,13 +326,15 @@ function playDefense(map, shop) {
 }
 
 let failed = 0;
-for (const [name, check] of Object.entries(checks)) {
-  try {
-    check();
-    console.log(`ok    ${name}`);
-  } catch (error) {
-    failed += 1;
-    console.log(`FAIL  ${name}\n      ${error.message}`);
+(async () => {
+  for (const [name, check] of Object.entries(checks)) {
+    try {
+      await check();
+      console.log(`ok    ${name}`);
+    } catch (error) {
+      failed += 1;
+      console.log(`FAIL  ${name}\n      ${error.message}`);
+    }
   }
-}
-process.exit(failed ? 1 : 0);
+  process.exit(failed ? 1 : 0);
+})();

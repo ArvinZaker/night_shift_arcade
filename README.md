@@ -17,11 +17,18 @@ Live: https://arvinzaker.github.io/night_shift_arcade/
 
 No patients are shown or harmed in any game.
 
+## Desktop
+
+- **My Computer** has C: and D: drives saved in the browser (IndexedDB) on the visitor's device: folders, notes, uploads, downloads and pictures.
+- **Control Panel** has Display (wallpapers, your own picture, colour scheme, CRT effect), Sounds and About.
+
 ## Code
 
 - `js/kit.js`: the shared ready, playing, paused and over cycle, text and particles.
 - `js/sprites.js`: all pixel art.
 - `js/app.js`: the desktop, windows, taskbar and saved scores.
+- `js/drive.js`, `js/settings.js`, `js/sound.js`: storage, display and sound settings.
+- `js/apps/`: My Computer and Control Panel.
 - Each game only holds its own rules and drawing.
 
 ## Run and test

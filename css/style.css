@@ -61,16 +61,52 @@ body {
   overflow-x: hidden;
 }
 
-/* Rolling hills */
-body::before,
-body::after {
+/* Wallpapers. A custom picture is set on the body by js/settings.js. */
+:root[data-wallpaper="hills"] body::before,
+:root[data-wallpaper="hills"] body::after {
   content: "";
   position: fixed;
   z-index: -1;
   border-radius: 50%;
 }
-body::before { left: -25vw; bottom: -38vh; width: 105vw; height: 68vh; background: var(--hill-far); }
-body::after { right: -30vw; bottom: -46vh; width: 115vw; height: 72vh; background: var(--hill); }
+:root[data-wallpaper="hills"] body::before { left: -25vw; bottom: -38vh; width: 105vw; height: 68vh; background: var(--hill-far); }
+:root[data-wallpaper="hills"] body::after { right: -30vw; bottom: -46vh; width: 115vw; height: 72vh; background: var(--hill); }
+
+:root[data-wallpaper="night"] body {
+  background:
+    radial-gradient(circle at 82% 18%, #fff6c9 0 38px, rgba(255, 246, 201, 0.18) 40px 70px, transparent 72px) fixed,
+    radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent) 0 0 / 190px 170px fixed,
+    radial-gradient(1px 1px at 110px 90px, #cfe0ff, transparent) 0 0 / 150px 210px fixed,
+    linear-gradient(180deg, #060a1f, #1a2559) fixed;
+}
+:root[data-wallpaper="ward"] body {
+  background:
+    conic-gradient(from 90deg, #7fb7b0 25%, #9ccbc4 0 50%, #7fb7b0 0 75%, #9ccbc4 0) 0 0 / 96px 96px fixed;
+}
+:root[data-wallpaper="sunset"] body {
+  background:
+    radial-gradient(circle at 50% 78%, #ffe27a 0 90px, rgba(255, 226, 122, 0.25) 92px 170px, transparent 172px) fixed,
+    linear-gradient(180deg, #2d1b63, #b8497a 55%, #ff9a5a 80%, #4a2352 80%) fixed;
+}
+:root[data-wallpaper="plain"] body,
+:root[data-wallpaper="custom"] body { background-color: var(--wall-colour); background-image: none; background-attachment: fixed; }
+
+/* Old CRT monitor: scanlines, colour fringe, darker corners and a faint flicker */
+.crt-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: none;
+  pointer-events: none;
+  opacity: var(--crt, 0.5);
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.5) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255, 0, 60, 0.09) 0 1px, rgba(0, 255, 120, 0.06) 1px 2px, rgba(40, 90, 255, 0.09) 2px 3px),
+    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.75) 100%);
+}
+:root.crt .crt-screen { display: block; animation: crt-flicker 0.12s steps(2) infinite; }
+@keyframes crt-flicker { 50% { filter: brightness(1.6); opacity: calc(var(--crt, 0.5) * 0.92); } }
+@media (prefers-reduced-motion: reduce) { :root.crt .crt-screen { animation: none; } }
 
 h1, h2, p { margin: 0; }
 
@@ -341,6 +377,44 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .start-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 .start-credit { padding: 6px 10px 8px; font-size: 11px; color: var(--muted); }
 
+/* Apps: My Computer and Control Panel */
+.window-app { --screen: max(280px, min(620px, calc(100vw - 20px))); }
+.window-app .body { display: block; padding: 0; }
+
+.explorer, .panel { display: flex; flex-direction: column; height: min(420px, calc(100dvh - 140px)); }
+.address { margin: 6px 6px 0; padding: 4px 8px; font-size: 12px; background: var(--inset); border: 1px solid var(--line); word-break: break-all; }
+.tools { justify-content: flex-start; padding: 6px; border-bottom: 1px solid var(--line); }
+.tools:empty { display: none; }
+.files { flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 10px; background: var(--inset); }
+.file { width: 98px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 3px; font-size: 12px; background: transparent; border: 1px solid transparent; border-radius: 3px; overflow-wrap: anywhere; }
+.file small { font-size: 10px; color: var(--muted); }
+.file:hover { border-color: var(--line); }
+.file[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.files-status { padding: 4px 10px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
+.empty, .note { font-size: 12px; color: var(--muted); }
+.notepad { flex: 1; width: 100%; min-height: 100%; resize: none; padding: 8px; font: 13px/1.5 "JetBrains Mono", monospace; color: var(--text); background: var(--inset); border: 0; }
+.preview { max-width: 100%; max-height: 100%; margin: auto; }
+
+.panel { overflow: auto; padding: 8px; gap: 8px; }
+.panel .files { padding: 18px; gap: 18px; }
+.panel-head { justify-content: flex-start; }
+.panel-head h3 { margin: 0; font-size: 15px; }
+fieldset { flex: none; display: grid; gap: 7px; justify-items: start; margin: 0; padding: 8px 10px 10px; border: 1px solid var(--line); border-radius: 4px; }
+legend { padding: 0 4px; font-weight: 700; font-size: 12px; color: var(--accent); }
+fieldset p, fieldset ul { margin: 0; }
+fieldset ul { padding-left: 18px; }
+fieldset a { color: var(--accent); }
+.field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.field > span:first-child { min-width: 120px; }
+.field.check > span { min-width: 0; }
+select { font: inherit; padding: 2px 4px; color: var(--text); background: var(--inset); border: 1px solid var(--line); }
+.event { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: min(320px, 100%); }
+.event .btn { min-height: 26px; padding: 2px 8px; }
+
+/* Volume popup above the tray */
+.volume { position: fixed; right: 4px; bottom: 42px; z-index: 1001; display: grid; justify-items: center; gap: 8px; width: 170px; padding: 10px; background: var(--face); border: 2px solid var(--frame); border-radius: 6px 6px 0 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 12px; }
+.volume input[type="range"] { width: 100%; }
+
 @media (max-width: 699px) {
   .window {
     --screen: calc(100vw - 10px);
@@ -349,7 +423,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
     width: calc(100vw - 4px);
     border-width: 2px;
   }
-  .window-defense { --screen: calc(100vw - 10px); }
+  .window-defense, .window-app { --screen: calc(100vw - 10px); }
   .shop { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .titlebar { cursor: default; }
   .body { padding: 2px; }
