@@ -78,6 +78,11 @@
       'kyyyoyyyyyyk', 'kyyyoyyyyyyk', 'kyyyoyyyyyyk', 'kyyyoyyyyyyk',
       '.kyyyoooyyk.', '.kyyyyyyyyk.', '..kkyyyykk..', '....kkkk....'
     ],
+    antiviral: [
+      '....kkkk....', '...kddddk...', '...kkkkkk...', '..kwwwwwwk..',
+      '..kwggggwk..', '..kwgwwgwk..', '..kwwwwwwk..', '..kgggwggk..',
+      '..kggwwwgk..', '..kgggwggk..', '..kwwwwwwk..', '...kkkkkk...'
+    ],
     door: [
       'kkkkkkkkkkkk', 'kbbbbbkbbbbk', 'kbcccbkbcccb', 'kbcccbkbcccb',
       'kbbbbbkbbbbk', 'kbbwwbkbbbbk', 'kbwrrwkbbbbk', 'kbbwwbkbbbbk',

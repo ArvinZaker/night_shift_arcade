@@ -10,6 +10,7 @@ const A = globalThis.Arcade;
 const { pagers, ecg, dash, defense, minesweeper } = A.games;
 const DT = 1 / 60;
 const MIX = ['spray', 'soap', 'bleach', 'uv', 'spray', 'steam'];
+const DRUG_MIX = ['antibiotic', 'soap', 'bleach', 'uv', 'antiviral', 'steam'];
 
 // Repeatable randomness so a failure can be replayed.
 let seed = 1;
@@ -128,7 +129,7 @@ const checks = {
       const idle = playDefense(map, () => {});
       assert.ok(idle.cleared < 4, `map ${map} idle cleared ${idle.cleared}`);
 
-      const smart = playDefense(map, builder(MIX));
+      const smart = playDefense(map, builder(DRUG_MIX));
       assert.ok(smart.won, `map ${map} sensible build cleared only ${smart.cleared}`);
 
       const lazy = playDefense(map, s => {
@@ -138,41 +139,37 @@ const checks = {
     }
   },
 
-  'defense: antibiotics weaken with use, recover when rested, and cannot win alone'() {
+  'defense: drugs weaken with use, recover when rested, and cannot win alone'() {
     for (let map = 0; map < defense.MAPS.length; map++) {
       const s = defense.create(map);
       s.coins = 1000;
+      s.clean = 1000;
+      defense.sendWave(s);
       defense.place(s, ...spots(s)[0], 'antibiotic');
       const wave = () => {
         defense.sendWave(s);
-        while (s.running && !defense.isOver(s)) defense.update(s, 1 / 30);
+        while (s.running) defense.update(s, 1 / 30);
       };
       wave();
       wave();
-      const used = s.resistance;
-      assert.ok(used > 0.01, `resistance only ${used}`);
-      defense.button(s, 'rest');
-      s.clean = 100;
+      const used = s.resistance.antibiotic;
+      assert.ok(used > 0.005, `resistance only ${used}`);
+      assert.strictEqual(s.resistance.antiviral, 0);
+      defense.button(s, 'rest:antibiotic');
       wave();
-      assert.ok(s.resistance < used, 'resting did not lower resistance');
+      assert.ok(s.resistance.antibiotic < used, 'resting did not lower resistance');
 
-      const only = playDefense(map, builder(['antibiotic']));
-      assert.ok(!only.won, `map ${map} won on antibiotics alone`);
-      // Using them early, then selling them once germs adapt, still wins.
-      const early = builder(['antibiotic', 'soap', 'bleach', 'uv', 'spray', 'steam']);
-      const later = builder(MIX);
-      let sold = false;
-      const careful = playDefense(map, game => {
-        if (!sold && game.resistance >= 0.5) {
-          sold = true;
-          for (const tool of game.tools.filter(t => t.type === 'antibiotic')) {
-            game.picked = tool;
-            defense.button(game, 'sell');
-          }
-        }
-        (sold ? later : early)(game);
-      });
-      assert.ok(careful.won, `map ${map} careful antibiotic use cleared only ${careful.cleared}`);
+      const only = playDefense(map, builder(['antibiotic', 'antiviral']));
+      assert.ok(!only.won, `map ${map} won on drugs alone`);
+    }
+  },
+
+  'defense: buying the drugs is worth it'() {
+    for (let map = 0; map < defense.MAPS.length; map++) {
+      const plain = playDefense(map, builder(MIX));
+      const drugs = playDefense(map, builder(DRUG_MIX));
+      assert.ok(drugs.won, `map ${map} mix with drugs cleared only ${drugs.cleared}`);
+      assert.ok(drugs.clean >= plain.clean, `map ${map}: ${drugs.clean} with drugs, ${plain.clean} without`);
     }
   },
 
@@ -204,16 +201,17 @@ const checks = {
     assert.strictEqual(done.wave, 0, 'a won game should not start more waves');
   },
 
-  'defense: each new germ gets one card before its wave'() {
+  'defense: each new germ is announced one wave early'() {
     const s = defense.create(0);
     s.clean = 10000;
     const shown = [];
     for (let wave = 1; wave <= defense.WAVES; wave++) {
-      shown.push(...s.cards.map(type => `${wave}:${type}`));
+      shown.push(...s.cards.map(card => `${wave}:${card.type}`));
       defense.sendWave(s);
       while (s.running) defense.update(s, 1 / 30);
     }
-    assert.deepStrictEqual(shown, ['1:coccus', '3:rod', '4:virus', '5:superbug', '6:spore', '9:prion']);
+    // Each card comes one wave before the germ does.
+    assert.deepStrictEqual(shown, ['1:coccus', '2:rod', '3:virus', '4:superbug', '5:spore', '14:prion']);
   },
 
   'defense: nothing is selected until you pick, and picking twice lets go'() {

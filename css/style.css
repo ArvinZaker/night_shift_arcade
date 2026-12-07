@@ -208,7 +208,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; }
 
 /* Shop cards: picture, name, price */
-.shop { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.shop { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .btn.tool { flex-direction: column; justify-content: center; gap: 2px; padding: 5px 2px; font-size: 11px; }
 .price { display: inline-flex; align-items: center; gap: 3px; }
 
@@ -350,7 +350,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
     border-width: 2px;
   }
   .window-defense { --screen: calc(100vw - 10px); }
-  .shop { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .shop { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .titlebar { cursor: default; }
   .body { padding: 2px; }
   .tb { width: 30px; height: 30px; }
