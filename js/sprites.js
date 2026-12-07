@@ -53,6 +53,11 @@
       '..k...kkk...', '.kkkkk.kkk..', 'kooooook....', 'koyyoook....',
       'koooooook...', 'kooooooook..', '.kkkkkkkk...', '.kdk..kdk...'
     ],
+    antibiotic: [
+      '.....kkkk...', '....kyyyyk..', '...kyywyyk..', '..kyywyyyk..',
+      '..kyyyyyk...', '.kkkyyyk....', '.kwwkkk.....', 'kwwwwwk.....',
+      'kwswwk......', 'kwwwwk...kk.', '.kkkk...kddk', '..kkkkkkkkk.'
+    ],
     door: [
       'kkkkkkkkkkkk', 'kbbbbbkbbbbk', 'kbcccbkbcccb', 'kbcccbkbcccb',
       'kbbbbbkbbbbk', 'kbbwwbkbbbbk', 'kbwrrwkbbbbk', 'kbbwwbkbbbbk',

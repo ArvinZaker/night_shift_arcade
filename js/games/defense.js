@@ -10,21 +10,25 @@
   const PATH_GAP = 26; // closest a tool may sit to the middle of the hallway
   const TOOL_GAP = 30;
   const MAX_LEVEL = 3;
-  const RESIST = 0.25; // share of damage a germ takes from the tool it resists
+  const RESIST = 0.25; // share of damage a germ takes from a tool it resists
+  const PER_DOSE = 0.0015; // antibiotic resistance gained with every dose
+  const RECOVERY = 0.08; // resistance lost by a wave with no antibiotic doses
+  const MAX_RESISTANCE = 0.95;
 
   const TOOLS = {
     spray: { name: 'Sanitizer', sprite: 'sanitizer', cost: 50, range: 78, rate: 0.45, power: 10, color: '#7fe3ff' },
     soap: { name: 'Soap', sprite: 'soap', cost: 70, range: 70, rate: 1.0, power: 7, splash: 34, slow: 1.5, color: '#ff8ac4' },
     uv: { name: 'UV lamp', sprite: 'uvlamp', cost: 120, range: 60, rate: 0.9, power: 15, pulse: true, color: '#a06cf0' },
-    steam: { name: 'Steam jet', sprite: 'steam', cost: 150, range: 150, rate: 1.5, power: 75, color: '#ffffff' }
+    steam: { name: 'Steam jet', sprite: 'steam', cost: 150, range: 150, rate: 1.5, power: 75, color: '#ffffff' },
+    antibiotic: { name: 'Antibiotic', sprite: 'antibiotic', cost: 80, range: 95, rate: 0.6, power: 48, color: '#ffd447' }
   };
-  const ORDER = ['spray', 'soap', 'uv', 'steam'];
+  const ORDER = ['spray', 'soap', 'uv', 'steam', 'antibiotic'];
 
   const GERMS = {
     coccus: { hp: 26, speed: 36, reward: 5, harm: 1, size: 26 },
     rod: { hp: 18, speed: 62, reward: 5, harm: 1, size: 24 },
-    spore: { hp: 80, speed: 25, reward: 9, harm: 2, size: 30, resists: 'spray' },
-    superbug: { hp: 520, speed: 21, reward: 60, harm: 6, size: 46 }
+    spore: { hp: 80, speed: 25, reward: 9, harm: 2, size: 30, resists: ['spray', 'antibiotic'] },
+    superbug: { hp: 520, speed: 21, reward: 60, harm: 6, size: 46, resists: ['antibiotic'] }
   };
 
   const MAPS = [
@@ -77,7 +81,7 @@
     return {
       path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
       queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
-      choice: 'spray', picked: null, ghost: null
+      choice: 'spray', picked: null, ghost: null, resistance: 0, resting: false, dosed: false
     };
   }
 
@@ -144,7 +148,10 @@
 
   function hurt(s, germ, power, tool) {
     if (germ.hp <= 0) return;
-    germ.hp -= GERMS[germ.type].resists === tool ? power * RESIST : power;
+    let damage = power;
+    if ((GERMS[germ.type].resists || []).includes(tool)) damage *= RESIST;
+    if (tool === 'antibiotic') damage *= 1 - s.resistance;
+    germ.hp -= damage;
     germ.hit = 0.12;
     if (germ.hp > 0) return;
     s.coins += GERMS[germ.type].reward;
@@ -166,13 +173,14 @@
     tool.age += dt;
     tool.kick -= dt;
     tool.wait -= dt;
-    if (tool.wait > 0) return;
+    if (tool.wait > 0 || (s.resting && tool.type === 'antibiotic')) return;
     const range = kind.range * (1 + (tool.level - 1) * 0.12);
     const power = kind.power * (1 + (tool.level - 1) * 0.9);
     const aim = target(s, tool, range);
     if (!aim) return;
     tool.wait = kind.rate;
     tool.kick = 0.15;
+    if (tool.type === 'antibiotic') dose(s);
     if (kind.pulse) {
       s.rings.push({ x: tool.x, y: tool.y, r: range, life: 0.3, color: kind.color });
       for (const g of s.germs) {
@@ -182,6 +190,14 @@
       s.shots.push({ x: tool.x, y: tool.y - 6, aim, power, type: tool.type });
     }
     A.sfx('shoot');
+  }
+
+  // Every dose helps the germs adapt, for all antibiotic tools at once.
+  function dose(s) {
+    const before = s.resistance;
+    s.resistance = Math.min(MAX_RESISTANCE, s.resistance + PER_DOSE);
+    s.dosed = true;
+    if (before < 0.5 && s.resistance >= 0.5) s.banner = { text: 'RESISTANCE IS SPREADING', life: 2.5 };
   }
 
   function land(s, shot) {
@@ -258,6 +274,8 @@
       s.running = false;
       s.cleared = s.wave;
       s.coins += 22 + s.wave * 3;
+      if (!s.dosed) s.resistance = Math.max(0, s.resistance - RECOVERY);
+      s.dosed = false;
       if (s.wave === WAVES) {
         s.won = true;
         s.banner = { text: 'THE WARD IS SPOTLESS!', life: 5 };
@@ -328,6 +346,8 @@
       const size = GERMS[g.type].size;
       A.sprite(ctx, g.type, g.x, g.y + Math.sin(s.time * 6 + g.seed) * 2, size, 1 + wobble, 1 - wobble);
       if (g.hit > 0) ring(ctx, g.x, g.y, size / 2, '#ffffff', 0.8);
+      // A gold shell shows germs that have adapted to antibiotics.
+      if (s.resistance >= 0.4 && g.type !== 'spore') ring(ctx, g.x, g.y, size / 2 + 2, '#ffd447', s.resistance);
       if (g.slow > 0) {
         ring(ctx, g.x - size / 3, g.y + size / 3, 4, '#ffffff', 0.9);
         ring(ctx, g.x + size / 3, g.y - size / 4, 3, '#ffffff', 0.9);
@@ -344,6 +364,11 @@
       if (shot.type === 'soap') ring(ctx, shot.x, shot.y, 6, '#ffffff', 0.95);
       else if (shot.type === 'steam') {
         for (let i = 0; i < 4; i++) ring(ctx, shot.x - i * 3, shot.y + i * 2, 6 - i, '#ffffff', 0.8 - i * 0.15);
+      } else if (shot.type === 'antibiotic') {
+        ctx.fillStyle = '#ffd447';
+        ctx.fillRect(shot.x - 5, shot.y - 3, 5, 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(shot.x, shot.y - 3, 5, 6);
       } else {
         ctx.fillStyle = '#7fe3ff';
         ctx.fillRect(shot.x - 3, shot.y - 3, 6, 6);
@@ -400,6 +425,9 @@
       list.push({ id: 'upgrade', label: full ? 'Max level' : `Upgrade ${upgradeCost(s.picked)}`, disabled: full || s.coins < upgradeCost(s.picked) });
       list.push({ id: 'sell', label: `Sell +${sellValue(s.picked)}` });
     }
+    if (s.tools.some(t => t.type === 'antibiotic')) {
+      list.push({ id: 'rest', label: s.resting ? 'Antibiotics off' : 'Antibiotics on', title: 'Rest them so resistance can fall', pressed: !s.resting });
+    }
     list.push({ id: 'wave', label: s.running ? 'Wave running' : 'Send wave', disabled: s.running, primary: true });
     return list;
   }
@@ -408,6 +436,8 @@
     if (TOOLS[id]) {
       s.choice = id;
       s.picked = null;
+    } else if (id === 'rest') {
+      s.resting = !s.resting;
     } else if (id === 'wave') {
       sendWave(s);
     } else if (s.picked && id === 'upgrade') {
@@ -421,7 +451,7 @@
     id: 'defense',
     title: 'Germ Defense',
     icon: 'coccus',
-    hint: 'Drag a tool beside the hallway. Tap a tool to upgrade or sell it. Orange spores shrug off sanitizer. Keys: 1 to 4, space sends a wave.',
+    hint: 'Drag a tool beside the hallway. Tap a tool to upgrade or sell it. Spores shrug off sanitizer and antibiotics. Germs adapt to antibiotics with every dose. Keys: 1 to 5, space sends a wave.',
     intro: [],
     autoStart: true,
     create,
@@ -432,7 +462,7 @@
       s.ghost = x === null || toolAt(s, x, y) ? null : { x, y };
     },
     key(s, key) {
-      if (key >= '1' && key <= '4') button(s, ORDER[Number(key) - 1]);
+      if (key >= '1' && key <= '5') button(s, ORDER[Number(key) - 1]);
       else if (key === ' ') sendWave(s);
       else if (key === 'u') button(s, 'upgrade');
     },
@@ -440,7 +470,8 @@
     button,
     isOver: s => s.clean <= 0,
     score: s => s.cleared,
-    hud: s => `Wave ${s.wave}${s.wave > WAVES ? '' : `/${WAVES}`}   Coins ${s.coins}   Ward clean ${s.clean}/${CLEAN}`,
+    hud: s => `Wave ${s.wave}${s.wave > WAVES ? '' : `/${WAVES}`}   Coins ${s.coins}   Ward clean ${s.clean}/${CLEAN}` +
+      (s.resistance > 0 ? `   Resistance ${Math.round(s.resistance * 100)}%` : ''),
     overTitle: () => 'WARD CLOSED',
     overLine: s => `Deep clean time. You cleared ${s.cleared} waves.`,
     // Rules exposed for tests

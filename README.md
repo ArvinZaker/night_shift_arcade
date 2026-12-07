@@ -12,7 +12,7 @@ Live: https://arvinzaker.github.io/night_shift_arcade/
 | Pager Rush | `js/games/pagers.js` | Answer each page once it reaches the lit zone. |
 | ECG Rhythm | `js/games/ecg.js` | Tap as each spike crosses the line. |
 | Night Hallway Dash | `js/games/dash.js` | Slip between carts and wet floor signs. |
-| Germ Defense | `js/games/defense.js` | Keep germs out of the ward for 20 waves. |
+| Germ Defense | `js/games/defense.js` | Keep germs out of the ward for 20 waves. Antibiotics lose power the more they are used. |
 | Biohazard Sweeper | `js/games/minesweeper.js` | Open every square without a germ. |
 
 No patients are shown or harmed in any game.

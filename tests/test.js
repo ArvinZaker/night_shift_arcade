@@ -137,6 +137,44 @@ const checks = {
     }
   },
 
+  'defense: antibiotics weaken with use, recover when rested, and cannot win alone'() {
+    for (let map = 0; map < defense.MAPS.length; map++) {
+      const s = defense.create(map);
+      s.coins = 1000;
+      defense.place(s, ...spots(s)[0], 'antibiotic');
+      const wave = () => {
+        defense.sendWave(s);
+        while (s.running && !defense.isOver(s)) defense.update(s, 1 / 30);
+      };
+      wave();
+      wave();
+      const used = s.resistance;
+      assert.ok(used > 0.01, `resistance only ${used}`);
+      defense.button(s, 'rest');
+      s.clean = 100;
+      wave();
+      assert.ok(s.resistance < used, 'resting did not lower resistance');
+
+      const only = playDefense(map, builder(['antibiotic']));
+      assert.ok(!only.won, `map ${map} won on antibiotics alone`);
+      // Using them early, then selling them once germs adapt, still wins.
+      const early = builder(['spray', 'soap', 'antibiotic', 'uv', 'steam']);
+      const later = builder(['spray', 'soap', 'spray', 'uv', 'steam']);
+      let sold = false;
+      const careful = playDefense(map, game => {
+        if (!sold && game.resistance >= 0.5) {
+          sold = true;
+          for (const tool of game.tools.filter(t => t.type === 'antibiotic')) {
+            game.picked = tool;
+            defense.button(game, 'sell');
+          }
+        }
+        (sold ? later : early)(game);
+      });
+      assert.ok(careful.won, `map ${map} careful antibiotic use cleared only ${careful.cleared}`);
+    }
+  },
+
   'sweeper: first click is safe and a full clear wins'() {
     for (let n = 0; n < 50; n++) {
       const board = minesweeper.newBoard('easy');
