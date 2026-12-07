@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+  <rect width="320" height="320" rx="64" fill="#5a2a6e"/>
+
+  <!-- Pager antenna and page signal -->
+  <rect x="214" y="24" width="14" height="48" rx="6" fill="#c9d3e6"/>
+  <circle cx="221" cy="25" r="10" fill="#ffd447"/>
+  <path d="M248 28q16 16 0 32M263 16q31 28 0 56" fill="none" stroke="#ffd447" stroke-width="9" stroke-linecap="round"/>
+
+  <!-- Handheld body -->
+  <rect x="38" y="68" width="244" height="232" rx="30" fill="#2a2f4a"/>
+  <rect x="38" y="62" width="244" height="232" rx="30" fill="#d9dcea"/>
+
+  <!-- Screen with a heartbeat -->
+  <rect x="56" y="80" width="208" height="118" rx="14" fill="#2a2f4a"/>
+  <rect x="68" y="92" width="184" height="94" rx="6" fill="#b6f2c4"/>
+  <path d="M74 146h34l10-14 12 14 10-44 15 64 12-26h20l11-14 12 14h36" fill="none" stroke="#16603a" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M82 102c-7-8-18 3 0 15 18-12 7-23 0-15z" fill="#16603a"/>
+
+  <!-- Direction pad -->
+  <path d="M80 214h24v20h20v24h-20v20H80v-20H60v-24h20z" fill="#2a2f4a"/>
+  <circle cx="92" cy="246" r="7" fill="#4a5173"/>
+
+  <!-- Two action buttons -->
+  <circle cx="194" cy="260" r="19" fill="#c02f6e"/>
+  <circle cx="240" cy="232" r="19" fill="#c02f6e"/>
+  <circle cx="189" cy="254" r="5" fill="#ee7fae"/>
+  <circle cx="235" cy="226" r="5" fill="#ee7fae"/>
+
+  <!-- Start and select -->
+  <path d="M130 282l14-10M152 282l14-10" fill="none" stroke="#7a829f" stroke-width="9" stroke-linecap="round"/>
+</svg>

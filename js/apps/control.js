@@ -105,6 +105,7 @@
     });
     return [
       group('Night Shift Arcade',
+        el('img', { src: 'assets/logo.svg', alt: 'Night Shift Arcade logo', width: 96, height: 96 }),
         el('p', { textContent: 'Made by Arvin Zaker.' }),
         el('p', {}, el('a', { href: 'https://github.com/ArvinZaker/night_shift_arcade', target: '_blank', rel: 'noopener', textContent: 'Source code on GitHub' }))),
       group('Inspiration', list([

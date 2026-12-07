@@ -126,6 +126,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   right: 16px;
   bottom: 52px;
   z-index: -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 20px;
   color: #ffffff;
   text-shadow: 1px 2px 3px rgba(0, 0, 0, 0.6);
@@ -371,7 +374,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-radius: 8px 8px 0 0;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
-.start-head { padding: 10px; font-weight: 700; color: #ffffff; background: var(--title); }
+.start-head { display: flex; align-items: center; gap: 8px; padding: 10px; font-weight: 700; color: #ffffff; background: var(--title); }
 .start-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px; text-align: left; background: transparent; border: 0; }
 .start-item:hover { background: var(--accent); color: var(--inset); }
 .start-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
