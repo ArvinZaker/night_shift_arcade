@@ -1,207 +1,139 @@
-(() => {
+// ECG Rhythm: press as each R wave crosses the gate.
+(function (root) {
   'use strict';
 
-  const W = 600;
-  const H = 440;
-  const GATE_X = 110;
+  const A = root.Arcade;
+  const GATE = 96;
+  const BASE = A.H * 0.64;
+  const PERFECT = 12;
+  const GOOD = 30;
+  const AMP = 130;
+  // The P, Q, R, S and T waves as bumps: [offset from R, height, width]
+  const WAVES = [[-30, 14, 6], [-8, -12, 2.6], [0, AMP, 3], [8, -28, 2.8], [34, 30, 9]];
 
-  window.ArcadeECG = function createECG(api) {
-    let state = 'ready'; // ready | playing | over
-    let score = 0;
-    let streak = 0;
-    let stability = 5;
-    let beats = [];
-    let spawnTimer = 0.6;
-    let speed = 200;
-    let feedback = { text: '', color: '#38e57d', life: 0 };
-    let scanPhase = 0;
+  function height(dx) {
+    let h = 0;
+    for (const [at, size, width] of WAVES) h += size * Math.exp(-(((dx - at) / width) ** 2));
+    return h;
+  }
 
-    function resetAll() {
-      state = 'ready';
-      score = 0;
-      streak = 0;
-      stability = 5;
-      beats = [];
-      spawnTimer = 0.5;
-      speed = 200;
-      feedback = { text: '', color: '#38e57d', life: 0 };
-      syncHud();
+  function create() {
+    return { score: 0, streak: 0, leads: 5, beats: [], bits: [], wait: 0.3, pace: 1.05, speed: 150, note: null };
+  }
+
+  function say(s, text, color) {
+    s.note = { text, color, life: 0.7 };
+  }
+
+  function slip(s, text) {
+    s.streak = 0;
+    s.leads -= 1;
+    say(s, text, '#ff8ac4');
+    A.sfx('lose');
+  }
+
+  function pulse(s) {
+    let best = null;
+    for (const b of s.beats) {
+      if (!b.done && (!best || Math.abs(b.x - GATE) < Math.abs(best.x - GATE))) best = b;
     }
-
-    function syncHud() {
-      const bpm = Math.round(60 + (speed - 200) * 0.35);
-      api.setHud(`SCORE: ${score}`, `STREAK: ${streak}  HR: ${bpm} BPM  STABILITY: ${stability}/5`, 'ecg', score);
+    const off = best ? Math.abs(best.x - GATE) : Infinity;
+    if (off > GOOD) {
+      slip(s, 'OFF BEAT');
+      return;
     }
+    best.done = true;
+    s.streak += 1;
+    const perfect = off <= PERFECT;
+    const points = perfect ? 100 + s.streak * 10 : 50 + s.streak * 5;
+    s.score += points;
+    say(s, `${perfect ? 'PERFECT' : 'GOOD'} +${points}`, perfect ? '#7fe3ff' : '#4cd679');
+    A.burst(s.bits, GATE, BASE - AMP, perfect ? '#7fe3ff' : '#4cd679', perfect ? 14 : 8);
+    A.sfx(perfect ? 'power' : 'good');
+    s.speed = Math.min(300, s.speed + 3);
+    s.pace = Math.max(0.5, s.pace - 0.009);
+  }
 
-    function triggerPulse() {
-      if (state === 'ready' || state === 'over') {
-        if (state === 'over') resetAll();
-        state = 'playing';
-        window.ArcadeSound.hit();
-        return;
-      }
-
-      // Check closest unhit R-wave spike to GATE_X
-      let best = null;
-      let bestDist = 999;
-      for (const b of beats) {
-        if (b.hit) continue;
-        const d = Math.abs(b.x - GATE_X);
-        if (d < bestDist) {
-          bestDist = d;
-          best = b;
-        }
-      }
-
-      if (best && bestDist <= 38) {
-        best.hit = true;
-        if (bestDist <= 15) {
-          streak += 1;
-          const pts = 100 + streak * 10;
-          score += pts;
-          feedback = { text: `SINUS PERFECT! +${pts}`, color: '#00f0ff', life: 0.7 };
-          window.ArcadeSound.power();
-        } else {
-          streak += 1;
-          const pts = 50 + streak * 5;
-          score += pts;
-          feedback = { text: `GOOD +${pts}`, color: '#38e57d', life: 0.6 };
-          window.ArcadeSound.eat();
-        }
-        speed = Math.min(370, speed + 3.5);
-      } else {
-        streak = 0;
-        stability -= 1;
-        feedback = { text: 'EARLY / MISS!', color: '#ff44a6', life: 0.7 };
-        window.ArcadeSound.lose();
-        if (stability <= 0) state = 'over';
-      }
-      syncHud();
+  function update(s, dt) {
+    if (s.note) s.note.life -= dt;
+    s.wait -= dt;
+    if (s.wait <= 0) {
+      s.beats.push({ x: A.W + 44, done: false });
+      s.wait = s.pace;
     }
-
-    function update(dt) {
-      scanPhase += dt;
-      if (feedback.life > 0) feedback.life -= dt;
-      if (state !== 'playing') return;
-
-      spawnTimer -= dt;
-      if (spawnTimer <= 0) {
-        beats.push({ x: W + 24, hit: false, amp: 95 + Math.random() * 25 });
-        spawnTimer = Math.max(0.48, 1.05 - (speed - 200) * 0.0028);
+    for (let i = s.beats.length - 1; i >= 0; i--) {
+      const b = s.beats[i];
+      b.x -= s.speed * dt;
+      if (!b.done && b.x < GATE - GOOD) {
+        b.done = true;
+        slip(s, 'MISSED');
       }
-
-      for (let i = beats.length - 1; i >= 0; i--) {
-        const b = beats[i];
-        b.x -= speed * dt;
-        if (!b.hit && b.x < GATE_X - 42) {
-          b.hit = true;
-          streak = 0;
-          stability -= 1;
-          feedback = { text: 'MISSED R-WAVE!', color: '#ff44a6', life: 0.7 };
-          window.ArcadeSound.lose();
-          if (stability <= 0) state = 'over';
-          syncHud();
-        }
-        if (b.x < -50) beats.splice(i, 1);
-      }
+      if (b.x < -60) s.beats.splice(i, 1);
     }
+    A.moveParticles(s.bits, dt);
+  }
 
-    function waveY(x) {
-      const base = H * 0.58;
-      let dy = Math.sin(x * 0.03 + scanPhase * 2) * 3;
-      for (const b of beats) {
-        const dx = x - b.x;
-        if (Math.abs(dx) < 34) {
-          // P-Q-R-S-T complex approximation
-          if (dx > -26 && dx < -14) dy -= 14 * Math.sin(((dx + 26) / 12) * Math.PI);
-          else if (dx >= -14 && dx < -6) dy += 20;
-          else if (dx >= -6 && dx <= 6) dy -= b.amp * (1 - Math.abs(dx) / 6);
-          else if (dx > 6 && dx <= 14) dy += 26 * (1 - (dx - 6) / 8);
-          else if (dx > 14 && dx < 32) dy -= 18 * Math.sin(((dx - 14) / 18) * Math.PI);
-        }
-      }
-      return base + dy;
-    }
+  // Sample points along the trace. Every R peak is included exactly, so the
+  // spike keeps the same height while it scrolls.
+  function trace(beats) {
+    const xs = [];
+    for (let x = 0; x <= A.W; x += 2) xs.push(x);
+    for (const b of beats) if (b.x >= 0 && b.x <= A.W) xs.push(b.x);
+    xs.sort((a, b) => a - b);
+    return xs.map(x => {
+      let h = 0;
+      for (const beat of beats) if (Math.abs(x - beat.x) < 60) h += height(x - beat.x);
+      return [x, BASE - h];
+    });
+  }
 
-    function render(ctx) {
-      ctx.fillStyle = '#04100d';
-      ctx.fillRect(0, 0, W, H);
+  function draw(ctx, s) {
+    ctx.fillStyle = '#04130f';
+    ctx.fillRect(0, 0, A.W, A.H);
+    ctx.fillStyle = 'rgba(76, 214, 121, 0.13)';
+    for (let x = 0; x < A.W; x += 24) ctx.fillRect(x, 0, 1, A.H);
+    for (let y = 0; y < A.H; y += 24) ctx.fillRect(0, y, A.W, 1);
 
-      // Oscilloscope ECG paper grid
-      ctx.strokeStyle = 'rgba(56, 229, 125, 0.12)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x < W; x += 25) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-      }
-      for (let y = 0; y < H; y += 25) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-      }
+    ctx.fillStyle = 'rgba(127, 227, 255, 0.12)';
+    ctx.fillRect(GATE - GOOD, 40, GOOD * 2, A.H - 80);
+    ctx.fillStyle = 'rgba(127, 227, 255, 0.18)';
+    ctx.fillRect(GATE - PERFECT, 40, PERFECT * 2, A.H - 80);
+    ctx.fillStyle = '#7fe3ff';
+    ctx.fillRect(GATE - 1, 40, 2, A.H - 80);
 
-      // Target Beat Gate
-      ctx.fillStyle = 'rgba(0, 240, 255, 0.12)';
-      ctx.fillRect(GATE_X - 28, 30, 56, H - 60);
-      ctx.strokeStyle = '#00f0ff';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(GATE_X - 28, 30, 56, H - 60);
+    ctx.strokeStyle = s.streak >= 8 ? '#7fe3ff' : '#4cd679';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    trace(s.beats).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.stroke();
 
-      ctx.fillStyle = '#00f0ff';
-      ctx.font = 'bold 11px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('SYNC GATE', GATE_X, 48);
+    A.drawParticles(ctx, s.bits);
+    if (s.note && s.note.life > 0) A.text(ctx, s.note.text, A.W / 2, 62, 20, s.note.color);
+    A.text(ctx, `${Math.round(60 / s.pace)} BPM`, A.W - 14, 22, 18, '#4cd679', 'right');
+  }
 
-      // Live ECG Waveform
-      ctx.strokeStyle = streak >= 8 ? '#00f0ff' : '#38e57d';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let x = 0; x <= W; x += 3) {
-        const y = waveY(x);
-        if (x === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-
-      // Highlight peaks
-      for (const b of beats) {
-        ctx.fillStyle = b.hit ? 'rgba(255,255,255,0.2)' : '#ffd447';
-        ctx.beginPath();
-        ctx.arc(b.x, H * 0.58 - b.amp + 6, 5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      if (feedback.life > 0) {
-        ctx.fillStyle = feedback.color;
-        ctx.font = 'bold 18px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(feedback.text, W / 2, 86);
-      }
-
-      if (state !== 'playing') {
-        ctx.fillStyle = 'rgba(4, 16, 13, 0.84)';
-        ctx.fillRect(0, H / 2 - 48, W, 96);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = state === 'over' ? '#ff44a6' : '#38e57d';
-        ctx.font = 'bold 24px "JetBrains Mono", monospace';
-        ctx.fillText(state === 'over' ? 'ASYSTOLE! SHIFT OVER' : 'ECG RHYTHM MONITOR', W / 2, H / 2 - 6);
-        ctx.fillStyle = '#f3f7ff';
-        ctx.font = '13px "JetBrains Mono", monospace';
-        ctx.fillText('PRESS SPACE OR CLICK WHEN EACH R-WAVE SPIKE CROSSES THE SYNC GATE', W / 2, H / 2 + 22);
-      }
-    }
-
-    return {
-      title: 'ECG Rhythm',
-      controlsText: 'Sync Pulse: Space or Click as each R-wave spike enters the cyan gate.',
-      start() { resetAll(); },
-      stop() {},
-      restart() { resetAll(); },
-      update,
-      render,
-      onKeyDown(key) {
-        if (key === ' ' || key === 'ArrowUp' || key === 'ArrowDown') triggerPulse();
-      },
-      onKeyUp() {},
-      onPointerMove() {},
-      onPointerDown() { triggerPulse(); }
-    };
+  A.games.ecg = {
+    id: 'ecg',
+    title: 'ECG Rhythm',
+    icon: 'monitor',
+    hint: 'Tap or press space as each tall spike crosses the line.',
+    intro: ['Tap as each spike', 'crosses the line'],
+    create,
+    update,
+    draw,
+    key(s, key) {
+      if (key === ' ' || key === 'ArrowUp') pulse(s);
+    },
+    tap: s => pulse(s),
+    isOver: s => s.leads <= 0,
+    score: s => s.score,
+    hud: s => `Score ${s.score}   Streak ${s.streak}   Leads ${Math.max(0, s.leads)}/5`,
+    overTitle: () => 'LEADS FELL OFF',
+    overLine: s => `Final score ${s.score}`,
+    GATE,
+    BASE,
+    AMP,
+    trace
   };
-})();
+})(typeof window !== 'undefined' ? window : globalThis);

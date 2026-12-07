@@ -1,240 +1,163 @@
-(() => {
+// Pager Rush: answer each page once it drops into the answer zone. Calling a
+// ward with nothing in the zone jams the pager for a moment.
+(function (root) {
   'use strict';
 
-  const W = 600;
-  const H = 440;
-  const LANES = [
-    { name: 'ER', color: '#ff44a6' },
+  const A = root.Arcade;
+  const WARDS = [
+    { name: 'ER', color: '#ff8ac4' },
     { name: 'ICU', color: '#ffd447' },
-    { name: 'SURG', color: '#00f0ff' },
-    { name: 'LAB', color: '#38e57d' }
+    { name: 'SURG', color: '#7fe3ff' },
+    { name: 'LAB', color: '#4cd679' }
   ];
-  const CONSULTS = ['STAT CT', 'CONSULT', 'ABG LAB', 'MED REC', 'DISCHARGE', 'CODE EKG'];
+  const LABELS = ['CT', 'CONSULT', 'BLOODS', 'MED REC', 'DISCHARGE', 'ECG'];
+  const COL = A.W / 4;
+  const ZONE_TOP = 168;
+  const DESK = 304;
+  const JAM = 0.9;
+  const LIMIT = 3;
 
-  window.ArcadePagers = function createPagers(api) {
-    let state = 'ready'; // ready | playing | over
-    let score = 0;
-    let streak = 0;
-    let missed = 0;
-    let lane = 1;
-    let pages = [];
-    let flashes = [];
-    let spawnTimer = 0;
-    let elapsed = 0;
-    let slowTimer = 0;
+  const laneAt = x => Math.max(0, Math.min(3, Math.floor(x / COL)));
 
-    function resetAll() {
-      state = 'ready';
-      score = 0;
-      streak = 0;
-      missed = 0;
-      lane = 1;
-      pages = [];
-      flashes = [];
-      spawnTimer = 0.4;
-      elapsed = 0;
-      slowTimer = 0;
-      syncHud();
+  function create() {
+    return { score: 0, streak: 0, missed: 0, lane: 1, pages: [], notes: [], bits: [], wait: 0.4, time: 0, slow: 0, jam: 0 };
+  }
+
+  function spawn(s) {
+    const coffee = Math.random() < 0.1;
+    const stat = !coffee && Math.random() < 0.25;
+    s.pages.push({
+      lane: Math.floor(Math.random() * 4),
+      y: 40,
+      speed: 58 + Math.min(90, s.time * 1.3) + (stat ? 24 : 0),
+      label: coffee ? 'COFFEE' : LABELS[Math.floor(Math.random() * LABELS.length)],
+      coffee,
+      stat
+    });
+  }
+
+  function note(s, lane, y, text, color) {
+    s.notes.push({ x: lane * COL + COL / 2, y, text, color, life: 0.7 });
+  }
+
+  function answer(s, lane) {
+    s.lane = lane;
+    if (s.jam > 0) return;
+    let best = null;
+    for (const p of s.pages) {
+      if (p.lane === lane && p.y >= ZONE_TOP && (!best || p.y > best.y)) best = p;
+    }
+    if (!best) {
+      s.jam = JAM;
+      s.streak = 0;
+      note(s, lane, DESK - 20, 'LINE BUSY', '#c9d3e6');
+      A.sfx('lose');
+      return;
+    }
+    s.pages.splice(s.pages.indexOf(best), 1);
+    A.burst(s.bits, lane * COL + COL / 2, best.y, WARDS[lane].color);
+    if (best.coffee) {
+      s.slow = 5;
+      s.score += 50;
+      note(s, lane, best.y, 'COFFEE!', '#ffd447');
+      A.sfx('power');
+      return;
+    }
+    s.streak += 1;
+    const points = (best.stat ? 40 : 20) * (1 + Math.floor(s.streak / 5));
+    s.score += points;
+    note(s, lane, best.y, `+${points}`, WARDS[lane].color);
+    A.sfx('clear');
+  }
+
+  function update(s, dt) {
+    s.time += dt;
+    s.slow -= dt;
+    s.jam -= dt;
+    s.wait -= dt;
+    if (s.wait <= 0) {
+      spawn(s);
+      s.wait = Math.max(0.55, 1.5 - s.time * 0.012);
+    }
+    const pace = s.slow > 0 ? 0.55 : 1;
+    for (let i = s.pages.length - 1; i >= 0; i--) {
+      const p = s.pages[i];
+      p.y += p.speed * pace * dt;
+      if (p.y < DESK) continue;
+      s.pages.splice(i, 1);
+      if (p.coffee) continue;
+      s.missed += 1;
+      s.streak = 0;
+      note(s, p.lane, DESK - 20, 'OVERDUE', '#ff8ac4');
+      A.sfx('lose');
+    }
+    for (let i = s.notes.length - 1; i >= 0; i--) {
+      const n = s.notes[i];
+      n.y -= 24 * dt;
+      n.life -= dt;
+      if (n.life <= 0) s.notes.splice(i, 1);
+    }
+    A.moveParticles(s.bits, dt);
+  }
+
+  function draw(ctx, s) {
+    ctx.fillStyle = '#0b1128';
+    ctx.fillRect(0, 0, A.W, A.H);
+    WARDS.forEach((ward, i) => {
+      const x = i * COL;
+      ctx.fillStyle = i === s.lane ? '#162146' : '#0f1734';
+      ctx.fillRect(x + 2, 2, COL - 4, A.H - 4);
+      ctx.fillStyle = 'rgba(127, 227, 255, 0.09)';
+      ctx.fillRect(x + 2, ZONE_TOP, COL - 4, DESK - ZONE_TOP);
+      A.text(ctx, `${i + 1} ${ward.name}`, x + COL / 2, 18, 16, ward.color);
+    });
+    ctx.fillStyle = '#7fe3ff';
+    ctx.fillRect(0, ZONE_TOP, A.W, 2);
+    ctx.fillStyle = '#ff8ac4';
+    ctx.fillRect(0, DESK, A.W, 3);
+
+    for (const p of s.pages) {
+      const x = p.lane * COL + COL / 2;
+      const ready = p.y >= ZONE_TOP;
+      ctx.fillStyle = p.coffee ? '#5a3c18' : p.stat ? '#6b1735' : '#24335c';
+      ctx.fillRect(x - 54, p.y - 16, 108, 32);
+      ctx.strokeStyle = ready ? '#ffffff' : WARDS[p.lane].color;
+      ctx.lineWidth = ready ? 3 : 1.5;
+      ctx.strokeRect(x - 54, p.y - 16, 108, 32);
+      A.sprite(ctx, p.coffee ? 'coffee' : 'pager', x - 38, p.y, 24);
+      A.text(ctx, p.label, x + 13, p.y, 12);
     }
 
-    function syncHud() {
-      const mult = 1 + Math.floor(streak / 5);
-      api.setHud(`CONSULTS: ${score}`, `STREAK: ${streak} (${mult}x)  MISSED: ${missed}/3`, 'pagers', score);
-    }
+    const rx = s.lane * COL + COL / 2;
+    ctx.fillStyle = s.jam > 0 ? '#7a869f' : '#7fe3ff';
+    ctx.fillRect(rx - 48, DESK + 14, 96, 32);
+    A.text(ctx, s.jam > 0 ? 'BUSY' : 'ANSWER', rx, DESK + 30, 14, '#0b1128');
 
-    function spawnPage() {
-      const l = Math.floor(Math.random() * 4);
-      const isCoffee = Math.random() < 0.12;
-      const isStat = !isCoffee && Math.random() < 0.30;
-      const label = isCoffee ? 'ESPRESSO' : CONSULTS[Math.floor(Math.random() * CONSULTS.length)];
-      const baseSpeed = 62 + Math.min(95, elapsed * 2.1) + (isStat ? 28 : 0);
-      pages.push({
-        lane: l,
-        y: 34,
-        speed: baseSpeed,
-        label,
-        isStat,
-        isCoffee
-      });
-    }
+    A.drawParticles(ctx, s.bits);
+    for (const n of s.notes) A.text(ctx, n.text, n.x, n.y, 14, n.color);
+  }
 
-    function answerLane(targetLane) {
-      lane = targetLane;
-      if (state === 'ready' || state === 'over') {
-        if (state === 'over') resetAll();
-        state = 'playing';
-        window.ArcadeSound.hit();
-        return;
-      }
-
-      // Find the lowest (most urgent) page in the selected lane
-      let bestIdx = -1;
-      let bestY = -1;
-      for (let i = 0; i < pages.length; i++) {
-        if (pages[i].lane === lane && pages[i].y > bestY) {
-          bestY = pages[i].y;
-          bestIdx = i;
-        }
-      }
-
-      const lx = lane * 150 + 75;
-      if (bestIdx >= 0) {
-        const p = pages[bestIdx];
-        pages.splice(bestIdx, 1);
-        if (p.isCoffee) {
-          slowTimer = 5.0;
-          score += 50;
-          flashes.push({ x: lx, y: p.y, text: 'CAFFEINE BOOST!', color: '#ffd447', life: 0.7 });
-          window.ArcadeSound.power();
-        } else {
-          streak += 1;
-          const mult = 1 + Math.floor(streak / 5);
-          const pts = (p.isStat ? 40 : 20) * mult;
-          score += pts;
-          flashes.push({ x: lx, y: p.y, text: `CLEARED +${pts}`, color: LANES[lane].color, life: 0.6 });
-          window.ArcadeSound.brick();
-        }
-      } else {
-        streak = 0;
-        flashes.push({ x: lx, y: H - 82, text: 'NO PAGE', color: '#9eb3d6', life: 0.4 });
-        window.ArcadeSound.hit();
-      }
-      syncHud();
-    }
-
-    function update(dt) {
-      for (let i = flashes.length - 1; i >= 0; i--) {
-        flashes[i].y -= 26 * dt;
-        flashes[i].life -= dt;
-        if (flashes[i].life <= 0) flashes.splice(i, 1);
-      }
-      if (state !== 'playing') return;
-
-      elapsed += dt;
-      if (slowTimer > 0) slowTimer -= dt;
-      const speedMul = slowTimer > 0 ? 0.52 : 1.0;
-
-      spawnTimer -= dt;
-      if (spawnTimer <= 0) {
-        spawnPage();
-        spawnTimer = Math.max(0.55, 1.45 - elapsed * 0.018);
-      }
-
-      for (let i = pages.length - 1; i >= 0; i--) {
-        const p = pages[i];
-        p.y += p.speed * speedMul * dt;
-        if (p.y >= H - 64) {
-          pages.splice(i, 1);
-          if (!p.isCoffee) {
-            missed += 1;
-            streak = 0;
-            flashes.push({ x: p.lane * 150 + 75, y: H - 72, text: 'OVERDUE!', color: '#ff44a6', life: 0.8 });
-            window.ArcadeSound.lose();
-            if (missed >= 3) state = 'over';
-            syncHud();
-          }
-        }
-      }
-    }
-
-    function render(ctx) {
-      ctx.fillStyle = '#070a17';
-      ctx.fillRect(0, 0, W, H);
-
-      // 4 Hospital Ward Lanes
-      for (let i = 0; i < 4; i++) {
-        const x = i * 150;
-        ctx.fillStyle = i === lane ? 'rgba(0, 240, 255, 0.07)' : 'rgba(255, 255, 255, 0.015)';
-        ctx.fillRect(x + 2, 0, 146, H);
-        ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
-        ctx.strokeRect(x + 2, 2, 146, H - 4);
-
-        // Ward Header
-        ctx.fillStyle = '#11172a';
-        ctx.fillRect(x + 6, 6, 138, 24);
-        ctx.fillStyle = LANES[i].color;
-        ctx.font = 'bold 13px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(`[${i + 1}] ${LANES[i].name}`, x + 75, 23);
-      }
-
-      // Danger Desk Line
-      ctx.fillStyle = '#ff44a6';
-      ctx.fillRect(0, H - 62, W, 2);
-
-      // Dropping Consult Pagers
-      for (const p of pages) {
-        const cx = p.lane * 150 + 75;
-        const w = 122;
-        const h = 34;
-        ctx.fillStyle = p.isCoffee ? '#3b2812' : p.isStat ? '#4a1026' : '#16213c';
-        ctx.fillRect(cx - w / 2, p.y - h / 2, w, h);
-        ctx.strokeStyle = p.isCoffee ? '#ffd447' : p.isStat ? '#ff44a6' : LANES[p.lane].color;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(cx - w / 2, p.y - h / 2, w, h);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 12px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(p.label, cx, p.y + 4);
-      }
-
-      // On-Call Resident Desk Cursor
-      const rx = lane * 150 + 75;
-      ctx.fillStyle = '#00f0ff';
-      ctx.fillRect(rx - 44, H - 50, 88, 34);
-      ctx.fillStyle = '#070a17';
-      ctx.font = 'bold 12px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('ANSWER', rx, H - 29);
-
-      // Floating Feedback
-      for (const f of flashes) {
-        ctx.fillStyle = f.color;
-        ctx.font = 'bold 12px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(f.text, f.x, f.y);
-      }
-
-      if (state !== 'playing') {
-        ctx.fillStyle = 'rgba(7, 10, 23, 0.84)';
-        ctx.fillRect(0, H / 2 - 48, W, 96);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = state === 'over' ? '#ff44a6' : '#00f0ff';
-        ctx.font = 'bold 24px "JetBrains Mono", monospace';
-        ctx.fillText(state === 'over' ? 'PAGER OVERLOAD' : 'PAGER RUSH', W / 2, H / 2 - 6);
-        ctx.fillStyle = '#f3f7ff';
-        ctx.font = '13px "JetBrains Mono", monospace';
-        ctx.fillText('PRESS 1-4, ARROWS + SPACE, OR CLICK A LANE TO CLEAR CONSULTS', W / 2, H / 2 + 22);
-      }
-    }
-
-    return {
-      title: 'Pager Rush',
-      controlsText: 'Select Ward: ← / → or 1–4. Answer Consult: Space or Click Lane.',
-      start() { resetAll(); },
-      stop() {},
-      restart() { resetAll(); },
-      update,
-      render,
-      onKeyDown(key) {
-        if (key === '1' || key === '2' || key === '3' || key === '4') {
-          answerLane(Number(key) - 1);
-        } else if (key === 'ArrowLeft' || key === 'a' || key === 'A') {
-          lane = Math.max(0, lane - 1);
-        } else if (key === 'ArrowRight' || key === 'd' || key === 'D') {
-          lane = Math.min(3, lane + 1);
-        } else if (key === ' ') {
-          answerLane(lane);
-        }
-      },
-      onKeyUp() {},
-      onPointerMove(x) {
-        lane = Math.max(0, Math.min(3, Math.floor(x / 150)));
-      },
-      onPointerDown(x) {
-        answerLane(Math.max(0, Math.min(3, Math.floor(x / 150))));
-      }
-    };
+  A.games.pagers = {
+    id: 'pagers',
+    title: 'Pager Rush',
+    icon: 'pager',
+    hint: 'Tap a ward, or press 1 to 4. Answer only when the page is in the lit zone.',
+    intro: ['Answer pages in the lit zone', 'Wrong calls jam your pager'],
+    create,
+    update,
+    draw,
+    key(s, key) {
+      if (key >= '1' && key <= '4') answer(s, Number(key) - 1);
+      else if (key === 'ArrowLeft' || key === 'a') s.lane = Math.max(0, s.lane - 1);
+      else if (key === 'ArrowRight' || key === 'd') s.lane = Math.min(3, s.lane + 1);
+      else if (key === ' ') answer(s, s.lane);
+    },
+    tap: (s, x) => answer(s, laneAt(x)),
+    isOver: s => s.missed >= LIMIT,
+    score: s => s.score,
+    hud: s => `Score ${s.score}   Streak ${s.streak}   Overdue ${s.missed}/${LIMIT}`,
+    overTitle: () => 'PAGER OVERLOAD',
+    overLine: s => `Final score ${s.score}`,
+    ZONE_TOP
   };
-})();
+})(typeof window !== 'undefined' ? window : globalThis);

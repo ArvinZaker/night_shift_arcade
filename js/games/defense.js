@@ -1,0 +1,449 @@
+// Germ Defense: place cleaning tools beside a winding hallway so germs never
+// reach the ward. No patients are shown or harmed: a lost game means the ward
+// closes for a deep clean.
+(function (root) {
+  'use strict';
+
+  const A = root.Arcade;
+  const WAVES = 20;
+  const CLEAN = 20;
+  const PATH_GAP = 26; // closest a tool may sit to the middle of the hallway
+  const TOOL_GAP = 30;
+  const MAX_LEVEL = 3;
+  const RESIST = 0.25; // share of damage a germ takes from the tool it resists
+
+  const TOOLS = {
+    spray: { name: 'Sanitizer', sprite: 'sanitizer', cost: 50, range: 78, rate: 0.45, power: 10, color: '#7fe3ff' },
+    soap: { name: 'Soap', sprite: 'soap', cost: 70, range: 70, rate: 1.0, power: 7, splash: 34, slow: 1.5, color: '#ff8ac4' },
+    uv: { name: 'UV lamp', sprite: 'uvlamp', cost: 120, range: 60, rate: 0.9, power: 15, pulse: true, color: '#a06cf0' },
+    steam: { name: 'Steam jet', sprite: 'steam', cost: 150, range: 150, rate: 1.5, power: 75, color: '#ffffff' }
+  };
+  const ORDER = ['spray', 'soap', 'uv', 'steam'];
+
+  const GERMS = {
+    coccus: { hp: 26, speed: 36, reward: 5, harm: 1, size: 26 },
+    rod: { hp: 18, speed: 62, reward: 5, harm: 1, size: 24 },
+    spore: { hp: 80, speed: 25, reward: 9, harm: 2, size: 30, resists: 'spray' },
+    superbug: { hp: 520, speed: 21, reward: 60, harm: 6, size: 46 }
+  };
+
+  const MAPS = [
+    [[-20, 60], [90, 55], [170, 110], [110, 190], [60, 270], [150, 315], [250, 270], [225, 170], [270, 80], [380, 60], [420, 150], [350, 230], [380, 300], [448, 306]],
+    [[-20, 300], [70, 285], [105, 190], [55, 100], [130, 50], [215, 105], [195, 220], [260, 305], [350, 285], [330, 190], [300, 105], [380, 55], [440, 120], [440, 190]],
+    [[240, -20], [200, 60], [80, 70], [60, 165], [150, 200], [280, 150], [400, 100], [430, 190], [330, 235], [190, 270], [110, 310], [250, 325], [390, 300], [452, 304]]
+  ];
+
+  // A smooth curve through the map points, cut into short straight pieces.
+  function curve(points) {
+    const out = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const p0 = points[Math.max(0, i - 1)];
+      const p1 = points[i];
+      const p2 = points[i + 1];
+      const p3 = points[Math.min(points.length - 1, i + 2)];
+      for (let step = 0; step < 14; step++) {
+        const t = step / 14;
+        out.push([0, 1].map(k => 0.5 * (
+          2 * p1[k] + (p2[k] - p0[k]) * t +
+          (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t +
+          (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t
+        )));
+      }
+    }
+    out.push(points[points.length - 1]);
+    let length = 0;
+    return out.map(([x, y], i) => {
+      if (i) length += Math.hypot(x - out[i - 1][0], y - out[i - 1][1]);
+      return { x, y, at: length };
+    });
+  }
+
+  function along(path, distance) {
+    let low = 0;
+    let high = path.length - 1;
+    while (high - low > 1) {
+      const mid = (low + high) >> 1;
+      if (path[mid].at < distance) low = mid;
+      else high = mid;
+    }
+    const a = path[low];
+    const b = path[high];
+    const t = Math.max(0, Math.min(1, (distance - a.at) / (b.at - a.at || 1)));
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  }
+
+  function create(map = Math.floor(Math.random() * MAPS.length)) {
+    const path = curve(MAPS[map]);
+    return {
+      path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
+      queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
+      choice: 'spray', picked: null, ghost: null
+    };
+  }
+
+  const length = s => s.path[s.path.length - 1].at;
+  const upgradeCost = tool => TOOLS[tool.type].cost * tool.level;
+  const sellValue = tool => Math.floor((TOOLS[tool.type].cost * (1 + (tool.level * (tool.level - 1)) / 2)) * 0.7);
+
+  function canPlace(s, x, y) {
+    if (x < 16 || x > A.W - 16 || y < 16 || y > A.H - 16) return false;
+    const end = s.path[s.path.length - 1];
+    if (Math.hypot(x - end.x, y - end.y) < 44) return false;
+    if (s.path.some(p => Math.hypot(x - p.x, y - p.y) < PATH_GAP)) return false;
+    return !s.tools.some(t => Math.hypot(x - t.x, y - t.y) < TOOL_GAP);
+  }
+
+  function place(s, x, y, type = s.choice) {
+    if (s.coins < TOOLS[type].cost || !canPlace(s, x, y)) return false;
+    s.coins -= TOOLS[type].cost;
+    s.tools.push({ type, x, y, level: 1, wait: 0, age: 0, kick: 0 });
+    A.burst(s.bits, x, y + 8, TOOLS[type].color, 12, 60);
+    A.sfx('build');
+    return true;
+  }
+
+  function upgrade(s, tool) {
+    if (tool.level >= MAX_LEVEL || s.coins < upgradeCost(tool)) return false;
+    s.coins -= upgradeCost(tool);
+    tool.level += 1;
+    tool.age = 0;
+    A.burst(s.bits, tool.x, tool.y, '#ffd447', 16, 90);
+    A.sfx('power');
+    return true;
+  }
+
+  function sell(s, tool) {
+    s.coins += sellValue(tool);
+    s.tools.splice(s.tools.indexOf(tool), 1);
+    s.picked = null;
+    A.sfx('good');
+  }
+
+  function waveList(wave) {
+    const list = [];
+    const count = 6 + Math.floor(wave * 1.3);
+    for (let i = 0; i < count; i++) {
+      if (wave >= 6 && i % 5 === 4) list.push('spore');
+      else if (wave >= 3 && i % 3 === 2) list.push('rod');
+      else list.push('coccus');
+    }
+    if (wave % 5 === 0) for (let i = 0; i < wave / 5; i++) list.push('superbug');
+    return list;
+  }
+
+  const toughness = wave => 1 + (wave - 1) * 0.16 + (wave - 1) ** 2 * 0.024;
+
+  function sendWave(s) {
+    if (s.running) return;
+    s.wave += 1;
+    s.queue = waveList(s.wave);
+    s.running = true;
+    s.wait = 0;
+    s.banner = { text: s.wave % 5 === 0 ? `WAVE ${s.wave}: SUPERBUG!` : `WAVE ${s.wave}`, life: 1.4 };
+  }
+
+  function hurt(s, germ, power, tool) {
+    if (germ.hp <= 0) return;
+    germ.hp -= GERMS[germ.type].resists === tool ? power * RESIST : power;
+    germ.hit = 0.12;
+    if (germ.hp > 0) return;
+    s.coins += GERMS[germ.type].reward;
+    A.burst(s.bits, germ.x, germ.y, germ.type === 'superbug' ? '#e5484d' : '#7fe3ff', 12, 80);
+    A.sfx('pop');
+  }
+
+  // The germ in range that is furthest along the hallway.
+  function target(s, tool, range) {
+    let best = null;
+    for (const g of s.germs) {
+      if (g.hp > 0 && Math.hypot(g.x - tool.x, g.y - tool.y) <= range && (!best || g.at > best.at)) best = g;
+    }
+    return best;
+  }
+
+  function work(s, tool, dt) {
+    const kind = TOOLS[tool.type];
+    tool.age += dt;
+    tool.kick -= dt;
+    tool.wait -= dt;
+    if (tool.wait > 0) return;
+    const range = kind.range * (1 + (tool.level - 1) * 0.12);
+    const power = kind.power * (1 + (tool.level - 1) * 0.9);
+    const aim = target(s, tool, range);
+    if (!aim) return;
+    tool.wait = kind.rate;
+    tool.kick = 0.15;
+    if (kind.pulse) {
+      s.rings.push({ x: tool.x, y: tool.y, r: range, life: 0.3, color: kind.color });
+      for (const g of s.germs) {
+        if (Math.hypot(g.x - tool.x, g.y - tool.y) <= range) hurt(s, g, power, tool.type);
+      }
+    } else {
+      s.shots.push({ x: tool.x, y: tool.y - 6, aim, power, type: tool.type });
+    }
+    A.sfx('shoot');
+  }
+
+  function land(s, shot) {
+    const kind = TOOLS[shot.type];
+    if (!kind.splash) {
+      hurt(s, shot.aim, shot.power, shot.type);
+      return;
+    }
+    s.rings.push({ x: shot.aim.x, y: shot.aim.y, r: kind.splash, life: 0.3, color: kind.color });
+    for (const g of s.germs) {
+      if (Math.hypot(g.x - shot.aim.x, g.y - shot.aim.y) <= kind.splash) {
+        g.slow = kind.slow;
+        hurt(s, g, shot.power, shot.type);
+      }
+    }
+  }
+
+  function update(s, dt) {
+    s.time += dt;
+    s.flash -= dt;
+    if (s.banner) s.banner.life -= dt;
+    A.moveParticles(s.bits, dt);
+    for (let i = s.rings.length - 1; i >= 0; i--) {
+      s.rings[i].life -= dt;
+      if (s.rings[i].life <= 0) s.rings.splice(i, 1);
+    }
+
+    if (s.queue.length) {
+      s.wait -= dt;
+      if (s.wait <= 0) {
+        const type = s.queue.shift();
+        const hp = GERMS[type].hp * toughness(s.wave);
+        s.germs.push({ type, hp, full: hp, at: 0, x: s.path[0].x, y: s.path[0].y, slow: 0, hit: 0, seed: Math.random() * 7 });
+        s.wait = type === 'superbug' ? 1.4 : Math.max(0.35, 0.85 - s.wave * 0.025);
+      }
+    }
+
+    for (const g of s.germs) {
+      g.slow -= dt;
+      g.hit -= dt;
+      g.at += GERMS[g.type].speed * (g.slow > 0 ? 0.5 : 1) * dt;
+      Object.assign(g, along(s.path, g.at));
+    }
+    for (const tool of s.tools) work(s, tool, dt);
+
+    for (let i = s.shots.length - 1; i >= 0; i--) {
+      const shot = s.shots[i];
+      const dx = shot.aim.x - shot.x;
+      const dy = shot.aim.y - shot.y;
+      const d = Math.hypot(dx, dy);
+      const step = (shot.type === 'steam' ? 520 : shot.type === 'soap' ? 190 : 300) * dt;
+      if (d <= step) {
+        land(s, shot);
+        s.shots.splice(i, 1);
+      } else {
+        shot.x += (dx / d) * step;
+        shot.y += (dy / d) * step;
+      }
+    }
+
+    for (let i = s.germs.length - 1; i >= 0; i--) {
+      const g = s.germs[i];
+      if (g.hp <= 0) {
+        s.germs.splice(i, 1);
+      } else if (g.at >= length(s)) {
+        s.germs.splice(i, 1);
+        s.clean = Math.max(0, s.clean - GERMS[g.type].harm);
+        s.flash = 0.35;
+        A.sfx('lose');
+      }
+    }
+
+    if (s.running && !s.queue.length && !s.germs.length && s.clean > 0) {
+      s.running = false;
+      s.cleared = s.wave;
+      s.coins += 22 + s.wave * 3;
+      if (s.wave === WAVES) {
+        s.won = true;
+        s.banner = { text: 'THE WARD IS SPOTLESS!', life: 5 };
+        A.sfx('win');
+      } else {
+        A.sfx('good');
+      }
+    }
+  }
+
+  function hallway(ctx, s) {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const [width, color, dash] of [[38, '#5b6c99', []], [32, '#d9e4f5', []], [4, '#9fb3d1', [1, 16]]]) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.setLineDash(dash);
+      ctx.lineDashOffset = -s.time * 18;
+      ctx.beginPath();
+      s.path.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  function ring(ctx, x, y, r, color, alpha) {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.globalAlpha = alpha * 0.25;
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function draw(ctx, s) {
+    ctx.fillStyle = '#26365f';
+    ctx.fillRect(0, 0, A.W, A.H);
+    ctx.fillStyle = '#2b3d6a';
+    for (let x = 0; x < A.W; x += 40) {
+      for (let y = (x / 40) % 2 ? 40 : 0; y < A.H; y += 80) ctx.fillRect(x, y, 40, 40);
+    }
+    hallway(ctx, s);
+
+    const end = s.path[s.path.length - 1];
+    A.sprite(ctx, 'door', end.x, end.y - 4, 48);
+    A.text(ctx, 'WARD', end.x, end.y + 30, 11, s.flash > 0 ? '#ff8ac4' : '#ffffff');
+    if (s.flash > 0) ring(ctx, end.x, end.y - 4, 34, '#e5484d', 0.9);
+
+    const picked = s.picked;
+    if (picked) ring(ctx, picked.x, picked.y, TOOLS[picked.type].range * (1 + (picked.level - 1) * 0.12), '#ffd447', 0.7);
+    for (const tool of s.tools) {
+      // A bounce when placed or upgraded, and a squash when it fires.
+      const drop = Math.max(0, 1 - tool.age * 4);
+      const squash = tool.kick > 0 ? tool.kick : 0;
+      A.sprite(ctx, TOOLS[tool.type].sprite, tool.x, tool.y - drop * 18, 32, 1 + squash, 1 - squash);
+      for (let i = 0; i < tool.level; i++) {
+        ctx.fillStyle = '#ffd447';
+        ctx.fillRect(tool.x - tool.level * 4 + i * 8 + 1, tool.y + 17, 6, 4);
+      }
+    }
+
+    for (const g of s.germs) {
+      const wobble = Math.sin(s.time * 8 + g.seed) * 0.1;
+      const size = GERMS[g.type].size;
+      A.sprite(ctx, g.type, g.x, g.y + Math.sin(s.time * 6 + g.seed) * 2, size, 1 + wobble, 1 - wobble);
+      if (g.hit > 0) ring(ctx, g.x, g.y, size / 2, '#ffffff', 0.8);
+      if (g.slow > 0) {
+        ring(ctx, g.x - size / 3, g.y + size / 3, 4, '#ffffff', 0.9);
+        ring(ctx, g.x + size / 3, g.y - size / 4, 3, '#ffffff', 0.9);
+      }
+      if (g.hp < g.full) {
+        ctx.fillStyle = '#14162b';
+        ctx.fillRect(g.x - 12, g.y - size / 2 - 7, 24, 4);
+        ctx.fillStyle = '#4cd679';
+        ctx.fillRect(g.x - 12, g.y - size / 2 - 7, 24 * Math.max(0, g.hp / g.full), 4);
+      }
+    }
+
+    for (const shot of s.shots) {
+      if (shot.type === 'soap') ring(ctx, shot.x, shot.y, 6, '#ffffff', 0.95);
+      else if (shot.type === 'steam') {
+        for (let i = 0; i < 4; i++) ring(ctx, shot.x - i * 3, shot.y + i * 2, 6 - i, '#ffffff', 0.8 - i * 0.15);
+      } else {
+        ctx.fillStyle = '#7fe3ff';
+        ctx.fillRect(shot.x - 3, shot.y - 3, 6, 6);
+      }
+    }
+    for (const r of s.rings) ring(ctx, r.x, r.y, r.r * (1 - r.life), r.color, r.life * 3);
+    A.drawParticles(ctx, s.bits);
+
+    if (s.ghost) {
+      const ok = canPlace(s, s.ghost.x, s.ghost.y) && s.coins >= TOOLS[s.choice].cost;
+      ring(ctx, s.ghost.x, s.ghost.y, TOOLS[s.choice].range, ok ? '#4cd679' : '#e5484d', 0.8);
+      ctx.globalAlpha = 0.75;
+      A.sprite(ctx, TOOLS[s.choice].sprite, s.ghost.x, s.ghost.y, 32);
+      ctx.globalAlpha = 1;
+    }
+
+    if (s.banner && s.banner.life > 0) {
+      ctx.fillStyle = 'rgba(8, 14, 34, 0.82)';
+      ctx.fillRect(60, 6, A.W - 120, 30);
+      A.text(ctx, s.banner.text, A.W / 2, 22, 17, '#ffd447');
+    } else if (!s.wave) {
+      A.text(ctx, 'Place a tool beside the hallway, then send a wave', A.W / 2, 18, 13);
+    }
+  }
+
+  function toolAt(s, x, y) {
+    return s.tools.find(t => Math.hypot(x - t.x, y - t.y) < 18) || null;
+  }
+
+  function tap(s, x, y) {
+    s.ghost = null;
+    const tool = toolAt(s, x, y);
+    if (tool) {
+      s.picked = s.picked === tool ? null : tool;
+    } else if (s.picked) {
+      s.picked = null;
+    } else {
+      place(s, x, y);
+    }
+  }
+
+  function buttons(s) {
+    const list = ORDER.map((type, i) => ({
+      id: type,
+      icon: TOOLS[type].sprite,
+      label: `${TOOLS[type].name} ${TOOLS[type].cost}`,
+      title: `Key ${i + 1}. Tap the floor or drag it there.`,
+      pressed: s.choice === type && !s.picked,
+      disabled: s.coins < TOOLS[type].cost,
+      drag: true
+    }));
+    if (s.picked) {
+      const full = s.picked.level >= MAX_LEVEL;
+      list.push({ id: 'upgrade', label: full ? 'Max level' : `Upgrade ${upgradeCost(s.picked)}`, disabled: full || s.coins < upgradeCost(s.picked) });
+      list.push({ id: 'sell', label: `Sell +${sellValue(s.picked)}` });
+    }
+    list.push({ id: 'wave', label: s.running ? 'Wave running' : 'Send wave', disabled: s.running, primary: true });
+    return list;
+  }
+
+  function button(s, id) {
+    if (TOOLS[id]) {
+      s.choice = id;
+      s.picked = null;
+    } else if (id === 'wave') {
+      sendWave(s);
+    } else if (s.picked && id === 'upgrade') {
+      upgrade(s, s.picked);
+    } else if (s.picked && id === 'sell') {
+      sell(s, s.picked);
+    }
+  }
+
+  A.games.defense = {
+    id: 'defense',
+    title: 'Germ Defense',
+    icon: 'coccus',
+    hint: 'Drag a tool beside the hallway. Tap a tool to upgrade or sell it. Orange spores shrug off sanitizer. Keys: 1 to 4, space sends a wave.',
+    intro: [],
+    autoStart: true,
+    create,
+    update,
+    draw,
+    tap,
+    hover(s, x, y) {
+      s.ghost = x === null || toolAt(s, x, y) ? null : { x, y };
+    },
+    key(s, key) {
+      if (key >= '1' && key <= '4') button(s, ORDER[Number(key) - 1]);
+      else if (key === ' ') sendWave(s);
+      else if (key === 'u') button(s, 'upgrade');
+    },
+    buttons,
+    button,
+    isOver: s => s.clean <= 0,
+    score: s => s.cleared,
+    hud: s => `Wave ${s.wave}${s.wave > WAVES ? '' : `/${WAVES}`}   Coins ${s.coins}   Ward clean ${s.clean}/${CLEAN}`,
+    overTitle: () => 'WARD CLOSED',
+    overLine: s => `Deep clean time. You cleared ${s.cleared} waves.`,
+    // Rules exposed for tests
+    TOOLS, GERMS, MAPS, WAVES, canPlace, place, upgrade, sendWave, upgradeCost
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

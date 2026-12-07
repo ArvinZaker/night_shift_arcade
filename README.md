@@ -1,20 +1,34 @@
 # Night Shift Arcade
 
-Clock out. Boot up.
+Small hospital night shift games on an old-style desktop. Plain HTML, CSS and
+JavaScript with no build step. Made by Arvin Zaker.
 
-An old-school Windows XP × 1980s Synth × Miniclip browser arcade set in the world of medicine.
+Live: https://arvinzaker.github.io/night_shift_arcade/
 
 ## Games
 
-1. **Pager Rush** (`js/games/pagers.js`) — Answer incoming hospital consult pages across ER, ICU, Surgery, and Lab before your backlog overflows.
-2. **ECG Rhythm** (`js/games/ecg.js`) — 1980s CRT cardiac monitor rhythm game: sync each R-wave spike inside the cyan gate.
-3. **Night Hallway Dash** (`js/games/dash.js`) — 4-lane hospital corridor runner: dodge rolling stretchers and wet-floor cones while grabbing espresso cups.
-4. **Biohazard Sweeper** (`js/games/minesweeper.js`) — Classic Windows XP Minesweeper in 9×9 and 16×16 modes with first-click safety, chording, and Flag Mode.
+| Game | File | Goal |
+|---|---|---|
+| Pager Rush | `js/games/pagers.js` | Answer each page once it reaches the lit zone. |
+| ECG Rhythm | `js/games/ecg.js` | Tap as each spike crosses the line. |
+| Night Hallway Dash | `js/games/dash.js` | Slip between carts and wet floor signs. |
+| Germ Defense | `js/games/defense.js` | Keep germs out of the ward for 20 waves. |
+| Biohazard Sweeper | `js/games/minesweeper.js` | Open every square without a germ. |
 
-## Run locally
+No patients are shown or harmed in any game.
 
-Open `index.html` in any modern browser, or serve the directory:
+## Code
+
+- `js/kit.js`: the shared ready, playing, paused and over cycle, text and particles.
+- `js/sprites.js`: all pixel art.
+- `js/app.js`: the desktop, windows, taskbar and saved scores.
+- Each game only holds its own rules and drawing.
+
+## Run and test
 
 ```bash
 python3 -m http.server 8000
+node tests/test.js
 ```
+
+Raise the `?v=` number in `index.html` after changing a script or the stylesheet.

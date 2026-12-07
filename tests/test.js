@@ -1,0 +1,208 @@
+// Rules and balance checks, played by simple robots. Run: node tests/test.js
+'use strict';
+const assert = require('node:assert');
+
+require('../js/kit.js');
+require('../js/sprites.js');
+['pagers', 'ecg', 'dash', 'defense', 'minesweeper'].forEach(name => require(`../js/games/${name}.js`));
+
+const A = globalThis.Arcade;
+const { pagers, ecg, dash, defense, minesweeper } = A.games;
+const DT = 1 / 60;
+
+// Repeatable randomness so a failure can be replayed.
+let seed = 1;
+Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// Plays until the game ends or `limit` seconds pass; returns seconds survived.
+function run(game, state, limit, robot) {
+  let frame = 0;
+  while (frame * DT < limit && !game.isOver(state)) {
+    robot(state, frame);
+    game.update(state, DT);
+    frame += 1;
+  }
+  return frame * DT;
+}
+
+const checks = {
+  'shell: final score stays on screen before a key restarts'() {
+    const saved = [];
+    const play = A.session(ecg, value => saved.push(value));
+    play.key(' ');
+    for (let i = 0; i < 3600 && play.phase !== 'over'; i++) play.update(DT);
+    assert.strictEqual(play.phase, 'over');
+    assert.strictEqual(saved.length, 1);
+    play.key(' ');
+    assert.strictEqual(play.phase, 'over');
+    for (let i = 0; i < 60; i++) play.update(DT);
+    play.key(' ');
+    assert.strictEqual(play.phase, 'playing');
+  },
+
+  'shell: a paused game does not move'() {
+    const play = A.session(dash);
+    play.key(' ');
+    play.update(DT);
+    play.pause();
+    const before = play.state.distance;
+    for (let i = 0; i < 600; i++) play.update(DT);
+    assert.strictEqual(play.state.distance, before);
+  },
+
+  'pagers: blind mashing loses quickly'() {
+    for (let n = 0; n < 10; n++) {
+      let k = 0;
+      const lasted = run(pagers, pagers.create(), 600, (s, f) => {
+        if (f % 6 === 0) pagers.key(s, String(1 + (k++ % 4)));
+      });
+      assert.ok(lasted < 40, `mashing lasted ${lasted.toFixed(0)} s`);
+    }
+  },
+
+  'pagers: a careful player keeps up for two minutes'() {
+    const s = pagers.create();
+    const lasted = run(pagers, s, 120, (state, f) => {
+      if (f % 15) return; // four answers a second at most
+      const due = state.pages.filter(p => p.y >= pagers.ZONE_TOP && !p.coffee).sort((a, b) => b.y - a.y)[0];
+      if (due) pagers.key(state, String(due.lane + 1));
+    });
+    assert.ok(lasted >= 119, `careful player lasted only ${lasted.toFixed(0)} s`);
+  },
+
+  'ecg: the spike keeps one height while scrolling'() {
+    for (let x = 50; x < 60; x += 0.37) {
+      const top = Math.min(...ecg.trace([{ x }]).map(p => p[1]));
+      assert.ok(Math.abs(ecg.BASE - top - ecg.AMP) < 1, `peak ${ecg.BASE - top}`);
+    }
+  },
+
+  'ecg: on time scores, mashing ends the game'() {
+    const good = ecg.create();
+    run(ecg, good, 90, s => {
+      if (s.beats.some(b => !b.done && b.x <= ecg.GATE)) ecg.key(s, ' ');
+    });
+    assert.strictEqual(good.leads, 5);
+    assert.ok(good.score > 5000);
+    const mash = run(ecg, ecg.create(), 60, (s, f) => { if (f % 10 === 0) ecg.key(s, ' '); });
+    assert.ok(mash < 3);
+  },
+
+  'dash: always passable for a fast player, but not for a slow one'() {
+    // Reads the nearest row of obstacles and, after `delay` seconds, moves to an open lane.
+    const robot = delay => {
+      let pending = null;
+      return s => {
+        const ahead = s.items.filter(i => i.kind !== 'coffee' && i.x > dash.PX - 28);
+        if (!ahead.length) return;
+        const x = Math.min(...ahead.map(i => i.x));
+        const blocked = new Set(ahead.filter(i => i.x < x + 5).map(i => i.lane));
+        if (!blocked.has(s.lane)) { pending = null; return; }
+        // Wait until the previous row is behind the runner.
+        if (s.items.some(i => i.kind !== 'coffee' && i.x < x - 5 && i.x > dash.PX - 28)) return;
+        if (pending === null) pending = s.time + delay;
+        if (s.time < pending) return;
+        s.lane = [0, 1, 2, 3].filter(l => !blocked.has(l)).sort((a, b) => Math.abs(a - s.lane) - Math.abs(b - s.lane))[0];
+        pending = null;
+      };
+    };
+    for (let n = 0; n < 20; n++) {
+      const quick = run(dash, dash.create(), 180, robot(0));
+      assert.ok(quick >= 179, `perfect player stopped at ${quick.toFixed(0)} s`);
+      const human = run(dash, dash.create(), 600, robot(0.42));
+      assert.ok(human > 8 && human < 150, `slower player lasted ${human.toFixed(0)} s`);
+    }
+  },
+
+  'defense: tools cannot sit on the hallway'() {
+    for (let map = 0; map < defense.MAPS.length; map++) {
+      const s = defense.create(map);
+      assert.ok(!defense.canPlace(s, s.path[40].x, s.path[40].y));
+      assert.ok(spots(s).length > 25, `map ${map} has too little room`);
+    }
+  },
+
+  'defense: no tools loses early, a sensible build wins, one cheap tool does not'() {
+    for (let map = 0; map < defense.MAPS.length; map++) {
+      const idle = playDefense(map, () => {});
+      assert.ok(idle.cleared < 4, `map ${map} idle cleared ${idle.cleared}`);
+
+      const smart = playDefense(map, builder(['spray', 'soap', 'spray', 'uv', 'steam']));
+      assert.ok(smart.won, `map ${map} sensible build cleared only ${smart.cleared}`);
+
+      const lazy = playDefense(map, s => {
+        if (!s.tools.length) defense.place(s, ...spots(s)[0], 'spray');
+      });
+      assert.ok(!lazy.won, `map ${map} won with one sanitizer`);
+    }
+  },
+
+  'sweeper: first click is safe and a full clear wins'() {
+    for (let n = 0; n < 50; n++) {
+      const board = minesweeper.newBoard('easy');
+      minesweeper.reveal(board, 40);
+      assert.ok(!board.cells[40].germ && board.cells[40].near === 0);
+      assert.strictEqual(board.cells.filter(c => c.germ).length, 10);
+      board.cells.filter(c => !c.germ).forEach(c => minesweeper.reveal(board, c.i));
+      assert.ok(board.won);
+    }
+  }
+};
+
+// Free places for a tool, best first: those covering the most hallway.
+function spots(s) {
+  const list = [];
+  for (let x = 20; x < A.W; x += 16) {
+    for (let y = 20; y < A.H; y += 16) {
+      if (!defense.canPlace(s, x, y)) continue;
+      const cover = s.path.filter(p => Math.hypot(p.x - x, p.y - y) < 72).length;
+      list.push([x, y, cover]);
+    }
+  }
+  return list.sort((a, b) => b[2] - a[2]).map(([x, y]) => [x, y]);
+}
+
+// A plain strategy: build a mix up to ten tools, then upgrade the oldest.
+function builder(mix) {
+  return s => {
+    if (s.tools.length < 10) {
+      const spot = spots(s)[0];
+      if (spot) defense.place(s, ...spot, mix[s.tools.length % mix.length]);
+    } else {
+      const next = s.tools.filter(t => t.level < 3).sort((a, b) => defense.upgradeCost(a) - defense.upgradeCost(b))[0];
+      if (next) defense.upgrade(s, next);
+      else {
+        const spot = spots(s)[0];
+        if (spot) defense.place(s, ...spot, mix[s.tools.length % mix.length]);
+      }
+    }
+  };
+}
+
+function playDefense(map, shop) {
+  const s = defense.create(map);
+  while (!defense.isOver(s) && !s.won) {
+    shop(s);
+    shop(s);
+    defense.sendWave(s);
+    let frames = 0;
+    while (s.running && !defense.isOver(s)) {
+      if (frames++ % 60 === 0) shop(s);
+      defense.update(s, 1 / 30);
+      assert.ok(frames < 30000, 'wave never ended');
+    }
+  }
+  return s;
+}
+
+let failed = 0;
+for (const [name, check] of Object.entries(checks)) {
+  try {
+    check();
+    console.log(`ok    ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL  ${name}\n      ${error.message}`);
+  }
+}
+process.exit(failed ? 1 : 0);

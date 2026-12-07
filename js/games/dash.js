@@ -1,192 +1,137 @@
-(() => {
+// Night Hallway Dash: obstacles arrive in rows that block up to three of the
+// four lanes. There is always a way through; rows get closer and faster.
+(function (root) {
   'use strict';
 
-  const W = 600;
-  const H = 440;
-  const LANE_Y = [96, 178, 260, 342];
+  const A = root.Arcade;
+  const LANES = [86, 158, 230, 302];
+  const PX = 76;
+  const REACH = 28;
 
-  window.ArcadeDash = function createDash(api) {
-    let state = 'ready'; // ready | playing | over
-    let score = 0;
-    let coffee = 0;
-    let lane = 1;
-    let items = [];
-    let spawnTimer = 0.6;
-    let speed = 220;
-    let scrollX = 0;
-    let dashTimer = 0;
+  function create() {
+    return { distance: 0, coffee: 0, lane: 1, free: 1, items: [], bits: [], toNext: 140, speed: 170, boost: 0, time: 0, hit: false };
+  }
 
-    function resetAll() {
-      state = 'ready';
-      score = 0;
-      coffee = 0;
-      lane = 1;
-      items = [];
-      spawnTimer = 0.5;
-      speed = 220;
-      scrollX = 0;
-      dashTimer = 0;
-      syncHud();
+  // One row: pick the open lane close to the last one, block some of the others,
+  // and sometimes leave coffee in a second open lane.
+  function row(s) {
+    const x = A.W + 30;
+    const step = s.speed > 300 ? 2 : 3;
+    const near = [0, 1, 2, 3].filter(l => Math.abs(l - s.free) <= step && l !== s.free);
+    s.free = near[Math.floor(Math.random() * near.length)];
+
+    const others = [0, 1, 2, 3].filter(l => l !== s.free);
+    others.sort(() => Math.random() - 0.5);
+    const hard = Math.min(1, s.time / 60);
+    const count = 1 + (Math.random() < 0.35 + hard * 0.6 ? 1 : 0) + (Math.random() < hard * 0.7 ? 1 : 0);
+    others.slice(0, count).forEach(lane => {
+      s.items.push({ lane, x, kind: Math.random() < 0.6 ? 'cart' : 'wetsign' });
+    });
+    if (count < 3 && Math.random() < 0.3) s.items.push({ lane: others[count], x, kind: 'coffee' });
+  }
+
+  function move(s, lane) {
+    const next = Math.max(0, Math.min(3, lane));
+    if (next === s.lane) return;
+    s.lane = next;
+    A.sfx('hit');
+  }
+
+  function update(s, dt) {
+    s.time += dt;
+    s.boost -= dt;
+    s.speed = Math.min(440, s.speed + 5 * dt);
+    const speed = s.boost > 0 ? s.speed * 1.35 : s.speed;
+    s.distance += (speed * dt) / 14;
+    s.toNext -= speed * dt;
+    if (s.toNext <= 0) {
+      row(s);
+      // Gap between rows, measured in seconds of reaction time.
+      const seconds = Math.max(0.34, 1.05 - s.time * 0.011);
+      s.toNext += Math.max(110, s.speed * seconds);
     }
-
-    function syncHud() {
-      api.setHud(`DISTANCE: ${Math.floor(score)}m`, `COFFEE: ${coffee}  SPEED: ${Math.round(speed)}`, 'dash', Math.floor(score));
-    }
-
-    function moveLane(delta) {
-      if (state === 'ready' || state === 'over') {
-        if (state === 'over') resetAll();
-        state = 'playing';
-      }
-      lane = Math.max(0, Math.min(3, lane + delta));
-      window.ArcadeSound.hit();
-    }
-
-    function spawnItem() {
-      const l = Math.floor(Math.random() * 4);
-      const roll = Math.random();
-      let kind = 'stretcher';
-      if (roll < 0.28) kind = 'coffee';
-      else if (roll < 0.48) kind = 'cone';
-      items.push({ lane: l, x: W + 40, kind });
-    }
-
-    function update(dt) {
-      if (state !== 'playing') return;
-
-      const curSpeed = dashTimer > 0 ? speed * 1.45 : speed;
-      if (dashTimer > 0) dashTimer -= dt;
-
-      scrollX = (scrollX + curSpeed * dt) % 80;
-      score += (curSpeed * dt) / 14;
-      speed = Math.min(430, speed + 4.5 * dt);
-
-      spawnTimer -= dt;
-      if (spawnTimer <= 0) {
-        spawnItem();
-        spawnTimer = Math.max(0.36, 0.92 - (speed - 220) * 0.0022);
-      }
-
-      const px = 88;
-      for (let i = items.length - 1; i >= 0; i--) {
-        const it = items[i];
-        it.x -= curSpeed * dt;
-        if (it.lane === lane && Math.abs(it.x - px) < 34) {
-          if (it.kind === 'coffee') {
-            coffee += 1;
-            score += 35;
-            dashTimer = 1.4;
-            items.splice(i, 1);
-            window.ArcadeSound.power();
-          } else {
-            state = 'over';
-            window.ArcadeSound.lose();
-          }
-          syncHud();
-          continue;
-        }
-        if (it.x < -60) items.splice(i, 1);
-      }
-      syncHud();
-    }
-
-    function render(ctx) {
-      ctx.fillStyle = '#090e1c';
-      ctx.fillRect(0, 0, W, H);
-
-      // Hospital Corridor Lanes
-      for (let i = 0; i < 4; i++) {
-        const y = LANE_Y[i];
-        ctx.fillStyle = i % 2 === 0 ? '#11182c' : '#0d1324';
-        ctx.fillRect(0, y - 36, W, 72);
-        ctx.fillStyle = 'rgba(0, 240, 255, 0.18)';
-        for (let sx = -scrollX; sx < W; sx += 80) {
-          ctx.fillRect(sx, y + 34, 42, 2);
-        }
-      }
-
-      // Items & Obstacles
-      for (const it of items) {
-        const y = LANE_Y[it.lane];
+    for (let i = s.items.length - 1; i >= 0; i--) {
+      const it = s.items[i];
+      it.x -= speed * dt;
+      if (it.lane === s.lane && Math.abs(it.x - PX) < REACH) {
         if (it.kind === 'coffee') {
-          ctx.fillStyle = '#ffd447';
-          ctx.fillRect(it.x - 12, y - 14, 24, 28);
-          ctx.fillStyle = '#4a2a1b';
-          ctx.fillRect(it.x - 9, y - 10, 18, 8);
-          ctx.fillStyle = '#ffffff';
-          ctx.font = 'bold 10px "JetBrains Mono", monospace';
-          ctx.textAlign = 'center';
-          ctx.fillText('☕', it.x, y + 8);
-        } else if (it.kind === 'cone') {
-          ctx.fillStyle = '#ff7b3b';
-          ctx.fillRect(it.x - 14, y - 16, 28, 32);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(it.x - 10, y - 4, 20, 6);
-        } else {
-          // Rolling Stretcher
-          ctx.fillStyle = '#ff44a6';
-          ctx.fillRect(it.x - 24, y - 16, 48, 32);
-          ctx.fillStyle = '#e8f1ff';
-          ctx.fillRect(it.x - 20, y - 12, 40, 20);
+          s.coffee += 1;
+          s.distance += 35;
+          s.boost = 1.4;
+          s.items.splice(i, 1);
+          A.burst(s.bits, PX, LANES[s.lane], '#ffd447');
+          A.sfx('power');
+        } else if (!s.hit) {
+          s.hit = true;
+          A.sfx('lose');
         }
-      }
-
-      // Scrubs Runner
-      const py = LANE_Y[lane];
-      ctx.fillStyle = dashTimer > 0 ? '#ffd447' : '#00f0ff';
-      ctx.fillRect(70, py - 18, 36, 36);
-      ctx.fillStyle = '#070a17';
-      ctx.fillRect(80, py - 10, 16, 10);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 10px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('MD', 88, py + 10);
-
-      if (state !== 'playing') {
-        ctx.fillStyle = 'rgba(9, 14, 28, 0.84)';
-        ctx.fillRect(0, H / 2 - 48, W, 96);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = state === 'over' ? '#ff44a6' : '#00f0ff';
-        ctx.font = 'bold 24px "JetBrains Mono", monospace';
-        ctx.fillText(state === 'over' ? 'TRIPPED ON STRETCHER!' : 'NIGHT HALLWAY DASH', W / 2, H / 2 - 6);
-        ctx.fillStyle = '#f3f7ff';
-        ctx.font = '13px "JetBrains Mono", monospace';
-        ctx.fillText('UP / DOWN TO DODGE STRETCHERS • GRAB COFFEE FOR SPEED', W / 2, H / 2 + 22);
+      } else if (it.x < -40) {
+        s.items.splice(i, 1);
       }
     }
+    A.moveParticles(s.bits, dt);
+  }
 
-    return {
-      title: 'Night Hallway Dash',
-      controlsText: 'Switch Lane: ↑ / ↓ or W / S (or tap lane). Sprint: Space.',
-      start() { resetAll(); },
-      stop() {},
-      restart() { resetAll(); },
-      update,
-      render,
-      onKeyDown(key) {
-        if (key === 'ArrowUp' || key === 'w' || key === 'W') moveLane(-1);
-        else if (key === 'ArrowDown' || key === 's' || key === 'S') moveLane(1);
-        else if (key === ' ') {
-          if (state !== 'playing') moveLane(0);
-          else dashTimer = 0.5;
-        }
-      },
-      onKeyUp() {},
-      onPointerMove() {},
-      onPointerDown(_x, y) {
-        if (state !== 'playing') {
-          moveLane(0);
-          return;
-        }
-        let closest = 0;
-        let best = 999;
-        for (let i = 0; i < 4; i++) {
-          const d = Math.abs(y - LANE_Y[i]);
-          if (d < best) { best = d; closest = i; }
-        }
-        lane = closest;
-        window.ArcadeSound.hit();
-      }
-    };
+  function draw(ctx, s) {
+    ctx.fillStyle = '#1b2347';
+    ctx.fillRect(0, 0, A.W, A.H);
+    // Wall with night windows
+    const scroll = (s.distance * 14) % 120;
+    for (let x = -scroll; x < A.W; x += 120) {
+      ctx.fillStyle = '#2b3768';
+      ctx.fillRect(x + 20, 12, 56, 30);
+      ctx.fillStyle = '#ffd447';
+      ctx.fillRect(x + 30, 20, 4, 4);
+      ctx.fillRect(x + 58, 28, 4, 4);
+    }
+    LANES.forEach((y, i) => {
+      ctx.fillStyle = i % 2 ? '#c4d3e8' : '#d3e0f2';
+      ctx.fillRect(0, y - 36, A.W, 72);
+    });
+    ctx.fillStyle = '#9fb3d1';
+    for (let x = -((s.distance * 14) % 60); x < A.W; x += 60) ctx.fillRect(x, 50, 3, 288);
+
+    for (const it of s.items) {
+      const bob = it.kind === 'coffee' ? Math.sin(s.time * 6 + it.lane) * 3 : 0;
+      A.sprite(ctx, it.kind, it.x, LANES[it.lane] + bob, it.kind === 'coffee' ? 42 : 54);
+    }
+    const y = LANES[s.lane];
+    const frame = Math.floor(s.time * 10) % 2 ? 'runnerA' : 'runnerB';
+    if (s.boost > 0) {
+      ctx.fillStyle = 'rgba(255, 212, 71, 0.55)';
+      for (let i = 1; i <= 3; i++) ctx.fillRect(PX - 30 - i * 14, y - 12 + i * 6, 14, 4);
+    }
+    A.sprite(ctx, frame, PX, y, 56);
+    A.drawParticles(ctx, s.bits);
+  }
+
+  A.games.dash = {
+    id: 'dash',
+    title: 'Night Hallway Dash',
+    icon: 'runnerA',
+    hint: 'Up and down arrows, or tap a lane. Space for a burst of speed.',
+    intro: ['Slip between the carts', 'Coffee gives you a boost'],
+    create,
+    update,
+    draw,
+    key(s, key) {
+      if (key === 'ArrowUp' || key === 'w') move(s, s.lane - 1);
+      else if (key === 'ArrowDown' || key === 's') move(s, s.lane + 1);
+      else if (key === ' ') s.boost = 0.5;
+    },
+    tap(s, _x, y) {
+      let best = 0;
+      LANES.forEach((ly, i) => {
+        if (Math.abs(y - ly) < Math.abs(y - LANES[best])) best = i;
+      });
+      move(s, best);
+    },
+    isOver: s => s.hit,
+    score: s => Math.floor(s.distance),
+    hud: s => `Distance ${Math.floor(s.distance)} m   Coffee ${s.coffee}`,
+    overTitle: () => 'BUMPED THE CART',
+    overLine: s => `You ran ${Math.floor(s.distance)} m`,
+    LANES,
+    PX
   };
-})();
+})(typeof window !== 'undefined' ? window : globalThis);

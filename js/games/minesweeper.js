@@ -1,255 +1,196 @@
-(() => {
+// Biohazard Sweeper. The rules at the top have no page code, so they can be
+// tested; the view below draws them with buttons.
+(function (root) {
   'use strict';
 
-  const CONFIGS = {
-    easy: { rows: 9, cols: 9, mines: 10 },
-    medium: { rows: 16, cols: 16, mines: 40 }
+  const A = root.Arcade;
+  const LEVELS = {
+    easy: { rows: 9, cols: 9, germs: 10, label: '9×9' },
+    medium: { rows: 16, cols: 16, germs: 40, label: '16×16' }
   };
 
-  window.ArcadeMinesweeper = function createMinesweeper(api) {
-    const gridEl = document.getElementById('mines-grid');
-    const countEl = document.getElementById('mines-count');
-    const timerEl = document.getElementById('mines-timer');
-    const faceEl = document.getElementById('mines-face');
-    const diffBtns = document.querySelectorAll('.mines-diff button');
+  function newBoard(level) {
+    const { rows, cols, germs } = LEVELS[level];
+    const cells = Array.from({ length: rows * cols }, (_, i) => ({ i, germ: false, open: false, flag: false, near: 0 }));
+    return { rows, cols, germs, cells, started: false, over: false, won: false };
+  }
 
-    let diff = 'easy';
-    let flagMode = false;
-    let board = [];
-    let firstClick = true;
-    let gameOver = false;
-    let elapsed = 0;
-    let timerId = null;
-
-    function pad3(n) {
-      const clamped = Math.max(-99, Math.min(999, n));
-      if (clamped < 0) return '-' + String(Math.abs(clamped)).padStart(2, '0');
-      return String(clamped).padStart(3, '0');
-    }
-
-    function stopTimer() {
-      if (timerId) {
-        clearInterval(timerId);
-        timerId = null;
+  function neighbours(board, i) {
+    const r = Math.floor(i / board.cols);
+    const c = i % board.cols;
+    const list = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const y = r + dr;
+        const x = c + dc;
+        if ((dr || dc) && y >= 0 && y < board.rows && x >= 0 && x < board.cols) list.push(board.cells[y * board.cols + x]);
       }
     }
+    return list;
+  }
 
-    function startTimer() {
-      stopTimer();
-      timerId = setInterval(() => {
-        if (!gameOver && !firstClick) {
-          elapsed += 1;
-          timerEl.textContent = pad3(elapsed);
-        }
-      }, 1000);
+  // Germs are placed after the first move, away from it.
+  function seed(board, first) {
+    const safe = new Set([first, ...neighbours(board, first).map(n => n.i)]);
+    const open = board.cells.filter(c => !safe.has(c.i));
+    for (let k = 0; k < board.germs; k++) {
+      open.splice(Math.floor(Math.random() * open.length), 1)[0].germ = true;
     }
+    for (const cell of board.cells) cell.near = neighbours(board, cell.i).filter(n => n.germ).length;
+    board.started = true;
+  }
 
-    function initBoard() {
-      stopTimer();
-      const { rows, cols, mines } = CONFIGS[diff];
-      board = [];
-      firstClick = true;
-      gameOver = false;
-      elapsed = 0;
-      faceEl.textContent = '🙂';
-      timerEl.textContent = '000';
-      countEl.textContent = pad3(mines);
-
-      gridEl.style.gridTemplateColumns = `repeat(${cols}, auto)`;
-      gridEl.innerHTML = '';
-
-      for (let r = 0; r < rows; r++) {
-        const row = [];
-        for (let c = 0; c < cols; c++) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'mine-cell';
-          btn.setAttribute('aria-label', `Row ${r + 1} Column ${c + 1}`);
-          btn.addEventListener('click', () => onLeftClick(r, c));
-          btn.addEventListener('contextmenu', e => {
-            e.preventDefault();
-            onRightClick(r, c);
-          });
-          gridEl.appendChild(btn);
-          row.push({ r, c, mine: false, open: false, flag: false, adj: 0, el: btn });
-        }
-        board.push(row);
-      }
-
-      api.setHud(`MINES: ${mines}`, `TIME: 0s`, 'mines', null);
-    }
-
-    function neighbors(r, c) {
-      const { rows, cols } = CONFIGS[diff];
-      const list = [];
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const nr = r + dr;
-          const nc = c + dc;
-          if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) list.push(board[nr][nc]);
-        }
-      }
-      return list;
-    }
-
-    function placeMines(safeR, safeC) {
-      const { rows, cols, mines } = CONFIGS[diff];
-      let placed = 0;
-      while (placed < mines) {
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue;
-        if (!board[r][c].mine) {
-          board[r][c].mine = true;
-          placed += 1;
-        }
-      }
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          if (!board[r][c].mine) {
-            board[r][c].adj = neighbors(r, c).filter(n => n.mine).length;
-          }
-        }
-      }
-    }
-
-    function updateCounters() {
-      const { mines } = CONFIGS[diff];
-      let flagged = 0;
-      for (const row of board) {
-        for (const cell of row) {
-          if (cell.flag) flagged += 1;
-        }
-      }
-      const left = mines - flagged;
-      countEl.textContent = pad3(left);
-      api.setHud(`MINES: ${left}`, `TIME: ${elapsed}s`, 'mines', null);
-    }
-
-    function revealCell(cell) {
-      if (cell.open || cell.flag) return;
+  function flood(board, start) {
+    const todo = [start];
+    while (todo.length) {
+      const cell = todo.pop();
+      if (cell.open || cell.flag) continue;
       cell.open = true;
-      cell.el.classList.add('is-open');
-
-      if (cell.mine) {
-        cell.el.classList.add('is-boom');
-        cell.el.textContent = '💥';
-        endGame(false);
-        return;
-      }
-
-      if (cell.adj > 0) {
-        cell.el.textContent = String(cell.adj);
-        cell.el.classList.add(`mine-n${cell.adj}`);
-      } else {
-        for (const n of neighbors(cell.r, cell.c)) {
-          if (!n.open && !n.flag) revealCell(n);
-        }
-      }
+      if (cell.germ) board.over = true;
+      else if (!cell.near) todo.push(...neighbours(board, cell.i));
     }
+  }
 
-    function checkWin() {
-      const { rows, cols, mines } = CONFIGS[diff];
-      let opened = 0;
-      for (const row of board) {
-        for (const cell of row) {
-          if (cell.open) opened += 1;
-        }
-      }
-      if (opened === rows * cols - mines) {
-        endGame(true);
-      }
+  // Opens a square, or its neighbours when an open number has enough flags.
+  function reveal(board, i) {
+    const cell = board.cells[i];
+    if (board.over || cell.flag) return;
+    if (!board.started) seed(board, i);
+    if (!cell.open) {
+      flood(board, cell);
+    } else if (cell.near && neighbours(board, i).filter(n => n.flag).length === cell.near) {
+      neighbours(board, i).forEach(n => flood(board, n));
     }
-
-    function endGame(won) {
-      gameOver = true;
-      stopTimer();
-      faceEl.textContent = won ? '😎' : '😵';
-      for (const row of board) {
-        for (const cell of row) {
-          if (cell.mine && !cell.open) {
-            cell.el.textContent = won ? '🚩' : '☣️';
-          }
-        }
-      }
-      if (won) {
-        window.ArcadeSound.win();
-        api.incrementMinesWins();
-      } else {
-        window.ArcadeSound.lose();
-      }
+    if (!board.over && board.cells.every(c => c.open || c.germ)) {
+      board.over = true;
+      board.won = true;
     }
+  }
 
-    function onLeftClick(r, c) {
-      if (gameOver) return;
-      if (flagMode) {
-        onRightClick(r, c);
-        return;
-      }
-      const cell = board[r][c];
-      if (cell.flag) return;
+  function toggleFlag(board, i) {
+    const cell = board.cells[i];
+    if (!board.over && !cell.open) cell.flag = !cell.flag;
+  }
 
-      if (firstClick) {
-        firstClick = false;
-        placeMines(r, c);
-        startTimer();
-      }
+  function view(box, env) {
+    box.innerHTML = `
+      <div class="mines">
+        <div class="mines-top">
+          <output class="lcd" aria-label="Germs left"></output>
+          <button type="button" class="face" aria-label="New game"></button>
+          <output class="lcd" aria-label="Seconds"></output>
+        </div>
+        <div class="mines-tools" role="group" aria-label="Options">
+          <button type="button" class="btn" data-level="easy">${LEVELS.easy.label}</button>
+          <button type="button" class="btn" data-level="medium">${LEVELS.medium.label}</button>
+          <button type="button" class="btn" data-flag aria-pressed="false">Flag mode</button>
+        </div>
+        <div class="mines-grid"></div>
+      </div>`;
+    const [count, clock] = box.querySelectorAll('.lcd');
+    const face = box.querySelector('.face');
+    const grid = box.querySelector('.mines-grid');
+    const flagButton = box.querySelector('[data-flag]');
+    flagButton.prepend(A.icon('flag', 16));
 
-      if (cell.open && cell.adj > 0) {
-        const adjFlags = neighbors(r, c).filter(n => n.flag).length;
-        if (adjFlags === cell.adj) {
-          for (const n of neighbors(r, c)) {
-            if (!n.open && !n.flag) revealCell(n);
-          }
-          window.ArcadeSound.hit();
-          if (!gameOver) checkWin();
+    let level = 'easy';
+    let flagging = false;
+    let board;
+    let elapsed;
+
+    const left = () => board.germs - board.cells.filter(c => c.flag).length;
+    const lcd = n => String(Math.max(-99, Math.min(999, n))).padStart(3, '0');
+
+    function paint() {
+      board.cells.forEach((cell, i) => {
+        const el = grid.children[i];
+        const shown = board.over && cell.germ;
+        const art = cell.flag && !(shown && !board.won) ? 'flag' : shown ? (board.won ? 'flag' : 'coccus') : '';
+        const text = cell.open && !cell.germ && cell.near ? String(cell.near) : '';
+        el.className = `cell${cell.open ? ' is-open' : ''}${cell.open && cell.germ ? ' is-hit' : ''}${text ? ` n${cell.near}` : ''}`;
+        if (el.dataset.show !== art + text) {
+          el.dataset.show = art + text;
+          el.replaceChildren(art ? A.icon(art, 18) : text);
         }
-        return;
-      }
-
-      revealCell(cell);
-      window.ArcadeSound.hit();
-      if (!gameOver) checkWin();
-    }
-
-    function onRightClick(r, c) {
-      if (gameOver) return;
-      const cell = board[r][c];
-      if (cell.open) return;
-      cell.flag = !cell.flag;
-      cell.el.textContent = cell.flag ? '🚩' : '';
-      window.ArcadeSound.eat();
-      updateCounters();
-    }
-
-    faceEl.addEventListener('click', initBoard);
-    diffBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        const mode = btn.dataset.diff;
-        if (mode === 'flag') {
-          flagMode = !flagMode;
-          btn.textContent = `🚩 Flag Mode: ${flagMode ? 'ON' : 'OFF'}`;
-          btn.setAttribute('aria-pressed', String(flagMode));
-          return;
-        }
-        diff = mode;
-        diffBtns.forEach(b => {
-          if (b.dataset.diff !== 'flag') {
-            b.classList.toggle('is-selected', b.dataset.diff === diff);
-          }
-        });
-        initBoard();
       });
+      face.replaceChildren(A.icon(!board.over ? 'faceHappy' : board.won ? 'faceCool' : 'faceSick', 26));
+      count.textContent = lcd(left());
+    }
+
+    function reset() {
+      board = newBoard(level);
+      elapsed = 0;
+      grid.style.setProperty('--cols', board.cols);
+      grid.replaceChildren(...board.cells.map(cell => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.dataset.i = cell.i;
+        el.dataset.show = '';
+        el.setAttribute('aria-label', `Row ${Math.floor(cell.i / board.cols) + 1}, column ${(cell.i % board.cols) + 1}`);
+        return el;
+      }));
+      box.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.level === level)));
+      clock.textContent = lcd(0);
+      paint();
+    }
+
+    function act(i, flag) {
+      if (board.over) return;
+      if (flag) {
+        toggleFlag(board, i);
+        A.sfx('good');
+      } else {
+        reveal(board, i);
+        if (board.over) {
+          A.sfx(board.won ? 'win' : 'lose');
+          if (board.won) env.win();
+        } else {
+          A.sfx('hit');
+        }
+      }
+      paint();
+    }
+
+    grid.addEventListener('click', e => {
+      const el = e.target.closest('[data-i]');
+      if (el) act(Number(el.dataset.i), flagging && !board.cells[el.dataset.i].open);
+    });
+    grid.addEventListener('contextmenu', e => {
+      const el = e.target.closest('[data-i]');
+      e.preventDefault();
+      if (el) act(Number(el.dataset.i), true);
+    });
+    face.addEventListener('click', reset);
+    box.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
+      level = b.dataset.level;
+      reset();
+    }));
+    flagButton.addEventListener('click', () => {
+      flagging = !flagging;
+      flagButton.setAttribute('aria-pressed', String(flagging));
     });
 
+    reset();
     return {
-      title: 'Biohazard Sweeper',
-      controlsText: 'Left-click: Reveal (click open number to chord). Right-click or Flag Mode: Plant flag.',
-      isDom: true,
-      start() { initBoard(); },
-      stop() { stopTimer(); },
-      restart() { initBoard(); }
+      restart: reset,
+      pause() {},
+      // The clock only runs while this window is in front.
+      update(dt) {
+        if (!board.started || board.over) return;
+        elapsed += dt;
+        clock.textContent = lcd(Math.floor(elapsed));
+      },
+      hud: () => `Germs ${left()}   Time ${Math.floor(elapsed)} s`
     };
+  }
+
+  A.games.minesweeper = {
+    id: 'minesweeper',
+    title: 'Biohazard Sweeper',
+    icon: 'faceSick',
+    hint: 'Click to open. Right click or use flag mode to mark a germ.',
+    view,
+    // Rules exposed for tests
+    LEVELS, newBoard, neighbours, reveal, toggleFlag
   };
-})();
+})(typeof window !== 'undefined' ? window : globalThis);

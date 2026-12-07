@@ -1,234 +1,374 @@
+// The desktop: icons, one window per game, the taskbar and the main loop.
+// Only the window in front runs; the others pause and keep their game.
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'night_shift_arcade_v2';
-  const THEME_KEY = 'night_shift_arcade_theme';
+  const A = window.Arcade;
+  const SCORES = 'night_shift_arcade_v2';
+  const THEME = 'night_shift_arcade_theme';
+  const ORDER = ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'];
+  const BEST_LABEL = { pagers: 'Best', ecg: 'Best', dash: 'Best', defense: 'Best wave', minesweeper: 'Wins' };
 
-  const canvas = document.getElementById('game-canvas');
-  const ctx = canvas.getContext('2d');
-  const canvasWrap = document.getElementById('canvas-wrap');
-  const minesWrap = document.getElementById('mines-wrap');
-  const touchPad = document.getElementById('touch-pad');
+  const $ = selector => document.querySelector(selector);
+  const desktop = $('#desktop');
+  const tabs = $('#tabs');
+  const startButton = $('#start');
+  const startMenu = $('#start-menu');
+  const windows = new Map();
+  let active = null;
+  let layer = 1;
+  let scores = {};
 
-  const stageTitle = document.getElementById('stage-title');
-  const hudLeft = document.getElementById('hud-left');
-  const hudMid = document.getElementById('hud-mid');
-  const hudRight = document.getElementById('hud-right');
-  const controlsText = document.getElementById('game-controls-text');
+  try { scores = JSON.parse(localStorage.getItem(SCORES)) || {}; } catch {}
+  // Minesweeper wins were stored under "mines".
+  scores.minesweeper = scores.minesweeper || scores.mines || 0;
 
-  const startBtn = document.getElementById('start-btn');
-  const startMenu = document.getElementById('start-menu');
-  const crtOverlay = document.getElementById('crt-overlay');
-  const soundToggle = document.getElementById('sound-toggle');
-  const crtToggle = document.getElementById('crt-toggle');
-  const themeToggle = document.getElementById('theme-toggle');
-  const trayClock = document.getElementById('tray-clock');
-
-  let scores = { pagers: 0, ecg: 0, dash: 0, mines: 0 };
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-    scores = { ...scores, ...saved };
-  } catch {}
-
-  function saveScores() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(scores)); } catch {}
-    document.getElementById('stat-pagers').textContent = scores.pagers;
-    document.getElementById('stat-ecg').textContent = scores.ecg;
-    document.getElementById('stat-dash').textContent = scores.dash;
-    document.getElementById('stat-mines').textContent = scores.mines;
+  function save() {
+    try { localStorage.setItem(SCORES, JSON.stringify(scores)); } catch {}
   }
 
-  const api = {
-    setHud(left, mid, gameKey, currentScore) {
-      hudLeft.textContent = left;
-      hudMid.textContent = mid;
-      if (typeof currentScore === 'number' && gameKey && currentScore > (scores[gameKey] || 0)) {
-        scores[gameKey] = currentScore;
-        saveScores();
-      }
-      hudRight.textContent = gameKey === 'mines'
-        ? `WINS: ${scores.mines}`
-        : `HIGH: ${scores[gameKey] || 0}`;
-    },
-    incrementMinesWins() {
-      scores.mines += 1;
-      saveScores();
-      hudRight.textContent = `WINS: ${scores.mines}`;
+  function record(id, value) {
+    if (value > (scores[id] || 0)) {
+      scores[id] = value;
+      save();
     }
-  };
-
-  const games = {
-    pagers: window.ArcadePagers(api),
-    ecg: window.ArcadeECG(api),
-    dash: window.ArcadeDash(api),
-    minesweeper: window.ArcadeMinesweeper(api)
-  };
-
-  let activeKey = null;
-  let activeGame = null;
-  let lastTime = 0;
-
-  function selectGame(key) {
-    if (!games[key] || activeKey === key) return;
-    if (activeGame) activeGame.stop();
-
-    activeKey = key;
-    activeGame = games[key];
-
-    stageTitle.textContent = activeGame.title;
-    controlsText.textContent = activeGame.controlsText;
-
-    const isDom = Boolean(activeGame.isDom);
-    canvasWrap.hidden = isDom;
-    minesWrap.hidden = !isDom;
-    touchPad.hidden = isDom;
-
-    document.querySelectorAll('[data-game]').forEach(el => {
-      const match = el.dataset.game === key;
-      el.classList.toggle('is-active', match);
-      if (el.hasAttribute('aria-pressed')) {
-        el.setAttribute('aria-pressed', String(match));
-      }
-    });
-
-    activeGame.start();
-    if (!isDom) canvas.focus();
   }
 
+  function element(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function launcher(game, className, size) {
+    const button = element('button', className);
+    button.type = 'button';
+    button.append(A.icon(game.icon, size), element('span', '', game.title));
+    button.addEventListener('click', () => open(game.id));
+    return button;
+  }
+
+  // ---- Windows ----
+
+  function build(game) {
+    const el = element('section', `window window-${game.id}`);
+    el.setAttribute('aria-label', game.title);
+    el.innerHTML = `
+      <header class="titlebar">
+        <h2></h2>
+        <button type="button" class="tb tb-restart" title="Restart" aria-label="Restart">↻</button>
+        <button type="button" class="tb tb-min" title="Minimize" aria-label="Minimize">_</button>
+        <button type="button" class="tb tb-close" title="Close" aria-label="Close">×</button>
+      </header>
+      <div class="status"><span class="hud"></span><span class="best"></span></div>
+      <div class="body"></div>
+      <div class="actions" hidden></div>
+      <p class="hint"></p>`;
+    el.querySelector('h2').append(A.icon(game.icon, 18), game.title);
+    el.querySelector('.hint').textContent = game.hint;
+
+    const view = {
+      game, el, tab: element('button', 'task'),
+      hud: el.querySelector('.hud'),
+      best: el.querySelector('.best'),
+      actions: el.querySelector('.actions'),
+      body: el.querySelector('.body'),
+      shown: ''
+    };
+    view.tab.type = 'button';
+    view.tab.append(A.icon(game.icon, 16), element('span', '', game.title));
+    view.tab.addEventListener('click', () => (active === view ? minimize(view) : open(game.id)));
+    tabs.append(view.tab);
+
+    if (game.view) {
+      view.play = game.view(view.body, { win: () => { scores[game.id] = (scores[game.id] || 0) + 1; save(); } });
+    } else {
+      canvasView(view);
+    }
+
+    el.querySelector('.tb-restart').addEventListener('click', () => {
+      view.play.restart();
+      focus(view);
+      if (view.canvas) view.canvas.focus({ preventScroll: true });
+    });
+    el.querySelector('.tb-min').addEventListener('click', () => minimize(view));
+    el.querySelector('.tb-close').addEventListener('click', () => close(view));
+    el.addEventListener('pointerdown', e => {
+      if (!e.target.closest('.tb-min, .tb-close')) focus(view);
+    });
+    drag(view, el.querySelector('.titlebar'));
+    desktop.append(el);
+    // Start each new window a little lower and to the right of the last one.
+    el.style.setProperty('--step', windows.size % 5);
+    windows.set(game.id, view);
+    return view;
+  }
+
+  function canvasView(view) {
+    const canvas = element('canvas');
+    canvas.tabIndex = 0;
+    canvas.setAttribute('aria-label', `${view.game.title} screen`);
+    view.canvas = canvas;
+    view.body.append(canvas);
+    view.ctx = canvas.getContext('2d');
+    view.play = A.session(view.game, value => record(view.game.id, value));
+
+    const point = e => {
+      const box = canvas.getBoundingClientRect();
+      const x = ((e.clientX - box.left) / box.width) * A.W;
+      const y = ((e.clientY - box.top) / box.height) * A.H;
+      return { x, y, inside: x >= 0 && x <= A.W && y >= 0 && y <= A.H };
+    };
+    view.point = point;
+    canvas.addEventListener('pointerdown', e => {
+      canvas.focus({ preventScroll: true });
+      // A click that only brings the window forward does not also play.
+      if (active !== view) return;
+      const p = point(e);
+      view.play.tap(p.x, p.y);
+    });
+    canvas.addEventListener('pointermove', e => {
+      const p = point(e);
+      view.play.hover(p.x, p.y);
+    });
+    canvas.addEventListener('pointerleave', () => view.play.hover(null, null));
+  }
+
+  // Buttons a game asks for, such as the tool shop. Rebuilt only on change.
+  function actions(view) {
+    if (!view.game.buttons) return;
+    const list = view.game.buttons(view.play.state);
+    const shape = list.map(b => `${b.id}:${b.label}`).join('|');
+    if (shape !== view.shown) {
+      view.shown = shape;
+      view.actions.hidden = false;
+      view.actions.replaceChildren(...list.map(spec => actionButton(view, spec)));
+    }
+    list.forEach((spec, i) => {
+      const button = view.actions.children[i];
+      button.classList.toggle('is-off', Boolean(spec.disabled));
+      button.setAttribute('aria-disabled', String(Boolean(spec.disabled)));
+      if (spec.pressed !== undefined) button.setAttribute('aria-pressed', String(spec.pressed));
+    });
+  }
+
+  function actionButton(view, spec) {
+    const button = element('button', `btn${spec.primary ? ' primary' : ''}${spec.drag ? ' draggable' : ''}`);
+    button.type = 'button';
+    if (spec.title) button.title = spec.title;
+    if (spec.icon) button.append(A.icon(spec.icon, 24));
+    button.append(element('span', '', spec.label));
+    button.addEventListener('click', () => view.play.button(spec.id));
+    if (spec.drag) button.addEventListener('pointerdown', () => dragTool(view, spec.id));
+    return button;
+  }
+
+  // Drag a tool from its button onto the playing field.
+  function dragTool(view, id) {
+    view.play.button(id);
+    let moved = false;
+    const move = e => {
+      const p = view.point(e);
+      moved = true;
+      view.play.hover(p.inside ? p.x : null, p.inside ? p.y : null);
+    };
+    const end = e => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      const p = view.point(e);
+      if (moved && p.inside && e.type === 'pointerup') view.play.tap(p.x, p.y);
+      else view.play.hover(null, null);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+  }
+
+  function drag(view, handle) {
+    handle.addEventListener('pointerdown', e => {
+      if (e.target.closest('button') || window.innerWidth < 700) return;
+      const box = view.el.getBoundingClientRect();
+      const dx = e.clientX - box.left;
+      const dy = e.clientY - box.top;
+      const move = m => {
+        view.el.classList.add('is-moved');
+        view.el.style.left = `${Math.max(0, Math.min(window.innerWidth - 80, m.clientX - dx))}px`;
+        view.el.style.top = `${Math.max(0, Math.min(window.innerHeight - 80, m.clientY - dy))}px`;
+      };
+      const end = () => {
+        document.removeEventListener('pointermove', move);
+        document.removeEventListener('pointerup', end);
+      };
+      document.addEventListener('pointermove', move);
+      document.addEventListener('pointerup', end);
+    });
+  }
+
+  function focus(view) {
+    if (active === view) return;
+    if (active) {
+      active.play.pause();
+      render(active);
+    }
+    active = view;
+    if (view) view.el.style.zIndex = ++layer;
+    for (const other of windows.values()) {
+      other.el.classList.toggle('is-active', other === view);
+      other.tab.classList.toggle('is-active', other === view);
+    }
+  }
+
+  function open(id) {
+    closeStart();
+    const view = windows.get(id) || build(A.games[id]);
+    view.el.hidden = false;
+    focus(view);
+    render(view);
+    if (view.canvas) view.canvas.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  function frontmost() {
+    return [...windows.values()]
+      .filter(v => !v.el.hidden)
+      .sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0] || null;
+  }
+
+  function minimize(view) {
+    view.play.pause();
+    view.el.hidden = true;
+    view.tab.classList.remove('is-active');
+    if (active === view) {
+      active = null;
+      focus(frontmost());
+    }
+  }
+
+  // Closing ends that game; the best score is already saved.
+  function close(view) {
+    minimize(view);
+    view.el.remove();
+    view.tab.remove();
+    windows.delete(view.game.id);
+  }
+
+  // ---- Main loop ----
+
+  function render(view) {
+    if (view.canvas) {
+      // Draw at the real pixel size so it stays sharp.
+      const wanted = Math.max(1, Math.min(3, Math.ceil((view.canvas.clientWidth * window.devicePixelRatio) / A.W)));
+      if (view.canvas.width !== A.W * wanted) {
+        view.canvas.width = A.W * wanted;
+        view.canvas.height = A.H * wanted;
+      }
+      view.ctx.setTransform(wanted, 0, 0, wanted, 0, 0);
+      view.play.draw(view.ctx);
+      actions(view);
+    }
+    const state = view.play.state;
+    const hud = view.canvas ? view.game.hud(state) : view.play.hud();
+    const current = view.canvas ? view.game.score(state) : 0;
+    const best = `${BEST_LABEL[view.game.id]} ${Math.max(current, scores[view.game.id] || 0)}`;
+    if (view.hud.textContent !== hud) view.hud.textContent = hud;
+    if (view.best.textContent !== best) view.best.textContent = best;
+  }
+
+  let last = 0;
   function loop(now) {
-    const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
-    lastTime = now;
-    if (activeGame && !activeGame.isDom) {
-      activeGame.update(dt);
-      activeGame.render(ctx);
+    const dt = Math.min(0.05, (now - last) / 1000 || 0);
+    last = now;
+    if (active) {
+      active.play.update(dt);
+      render(active);
     }
     requestAnimationFrame(loop);
   }
 
-  document.querySelectorAll('[data-game]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      selectGame(btn.dataset.game);
-      startMenu.hidden = true;
-      startBtn.setAttribute('aria-expanded', 'false');
-    });
-  });
-
-  document.getElementById('btn-restart').addEventListener('click', () => {
-    if (activeGame) activeGame.restart();
-    if (activeGame && !activeGame.isDom) canvas.focus();
-  });
-
-  document.getElementById('reset-scores').addEventListener('click', () => {
-    scores = { pagers: 0, ecg: 0, dash: 0, mines: 0 };
-    saveScores();
-    if (activeGame) activeGame.restart();
-    startMenu.hidden = true;
-    startBtn.setAttribute('aria-expanded', 'false');
-  });
+  // ---- Keyboard ----
 
   window.addEventListener('keydown', e => {
-    if (!activeGame || activeGame.isDom) return;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
-      if (document.activeElement === canvas || document.activeElement === document.body) {
-        e.preventDefault();
-      }
-    }
-    activeGame.onKeyDown(e.key);
+    if (e.key === 'Escape') closeStart();
+    if (!active || !active.canvas || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Let focused buttons keep their own space and enter keys.
+    if (e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const used = [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key);
+    if (used) e.preventDefault();
+    // Holding a key down counts once.
+    if (!e.repeat) active.play.key(key);
   });
 
-  window.addEventListener('keyup', e => {
-    if (!activeGame || activeGame.isDom) return;
-    activeGame.onKeyUp(e.key);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && active) active.play.pause();
   });
 
-  function canvasCoords(e) {
-    const box = canvas.getBoundingClientRect();
-    return {
-      x: ((e.clientX - box.left) / box.width) * canvas.width,
-      y: ((e.clientY - box.top) / box.height) * canvas.height
-    };
+  // ---- Start menu and tray ----
+
+  function closeStart() {
+    startMenu.hidden = true;
+    startButton.setAttribute('aria-expanded', 'false');
   }
 
-  canvas.addEventListener('pointermove', e => {
-    if (!activeGame || activeGame.isDom) return;
-    const p = canvasCoords(e);
-    activeGame.onPointerMove(p.x, p.y);
+  startButton.addEventListener('click', () => {
+    startMenu.hidden = !startMenu.hidden;
+    startButton.setAttribute('aria-expanded', String(!startMenu.hidden));
+  });
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#start-menu, #start')) closeStart();
+  });
+  $('#reset-scores').addEventListener('click', () => {
+    scores = {};
+    save();
+    for (const view of windows.values()) view.play.restart();
+    closeStart();
   });
 
-  canvas.addEventListener('pointerdown', e => {
-    if (!activeGame || activeGame.isDom) return;
-    canvas.focus();
-    const p = canvasCoords(e);
-    activeGame.onPointerDown(p.x, p.y);
-  });
-
-  touchPad.querySelectorAll('button[data-key]').forEach(btn => {
-    const k = btn.dataset.key;
-    btn.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      if (activeGame && !activeGame.isDom) activeGame.onKeyDown(k);
-    });
-    const up = () => {
-      if (activeGame && !activeGame.isDom) activeGame.onKeyUp(k);
-    };
-    btn.addEventListener('pointerup', up);
-    btn.addEventListener('pointercancel', up);
-    btn.addEventListener('pointerleave', up);
-  });
-
-  startBtn.addEventListener('click', () => {
-    const open = startMenu.hidden;
-    startMenu.hidden = !open;
-    startBtn.setAttribute('aria-expanded', String(open));
-  });
-
-  document.addEventListener('click', e => {
-    if (!startMenu.hidden && !startMenu.contains(e.target) && !startBtn.contains(e.target)) {
-      startMenu.hidden = true;
-      startBtn.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  soundToggle.addEventListener('click', () => {
-    const next = !window.ArcadeSound.isEnabled();
-    window.ArcadeSound.setEnabled(next);
-    soundToggle.setAttribute('aria-pressed', String(next));
-    soundToggle.textContent = next ? '🔊 Sound: ON' : '🔇 Sound: OFF';
-  });
-
-  crtToggle.addEventListener('click', () => {
-    const on = crtOverlay.classList.toggle('is-off') === false;
-    crtToggle.setAttribute('aria-pressed', String(on));
-    crtToggle.textContent = on ? '📺 CRT Scanlines: ON' : '📺 CRT Scanlines: OFF';
-  });
-
-  function applyTheme(theme) {
-    document.documentElement.dataset.theme = theme;
-    const isDark = theme === 'dark';
-    themeToggle.setAttribute('aria-pressed', String(isDark));
-    themeToggle.textContent = isDark ? '🌙 Dark XP' : '☀ Light XP';
-    try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  function toggle(button, on, icon, label) {
+    button.replaceChildren(A.icon(icon, 18));
+    button.setAttribute('aria-pressed', String(on));
+    button.setAttribute('aria-label', label);
+    button.title = label;
   }
 
-  let initialTheme = 'dark';
-  try {
-    const savedTheme = localStorage.getItem(THEME_KEY);
-    if (savedTheme === 'light' || savedTheme === 'dark') initialTheme = savedTheme;
-  } catch {}
-  applyTheme(initialTheme);
-
-  themeToggle.addEventListener('click', () => {
-    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  const sound = $('#sound');
+  const showSound = () => {
+    const on = window.ArcadeSound.isEnabled();
+    toggle(sound, on, on ? 'soundOn' : 'soundOff', 'Sound');
+  };
+  sound.addEventListener('click', () => {
+    window.ArcadeSound.setEnabled(!window.ArcadeSound.isEnabled());
+    showSound();
   });
 
-  function updateClock() {
-    const now = new Date();
-    trayClock.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const theme = $('#theme');
+  function setTheme(name) {
+    document.documentElement.dataset.theme = name;
+    toggle(theme, name === 'dark', name === 'dark' ? 'moon' : 'sun', 'Dark theme');
+    try { localStorage.setItem(THEME, name); } catch {}
   }
-  updateClock();
-  setInterval(updateClock, 15000);
+  theme.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 
-  saveScores();
-  selectGame('pagers');
+  const clock = $('#clock');
+  function tick() {
+    clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setTimeout(tick, 15000);
+  }
+
+  for (const id of ORDER) {
+    const game = A.games[id];
+    $('#icons').append(launcher(game, 'shortcut', 48));
+    $('#start-games').append(launcher(game, 'start-item', 22));
+  }
+  let saved = null;
+  try { saved = localStorage.getItem(THEME); } catch {}
+  setTheme(saved === 'dark' ? 'dark' : 'light');
+  showSound();
+  tick();
+  // A link such as index.html#defense opens that game directly.
+  const wanted = location.hash.slice(1);
+  if (A.games[wanted]) open(wanted);
   requestAnimationFrame(loop);
 })();
