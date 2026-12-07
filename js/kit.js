@@ -96,6 +96,14 @@
       hover(x, y) {
         if (phase === 'playing' && game.hover) game.hover(state, x, y);
       },
+      // True when something on the field was picked up to be dragged.
+      grab: (x, y) => Boolean(phase === 'playing' && game.grab && game.grab(state, x, y)),
+      carry(x, y) {
+        game.carry(state, x, y);
+      },
+      release(x, y) {
+        game.release(state, x, y);
+      },
       button(id) {
         if (phase === 'over') return;
         if (phase !== 'playing') phase = 'playing';

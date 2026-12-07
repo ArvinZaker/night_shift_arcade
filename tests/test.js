@@ -276,6 +276,36 @@ const checks = {
     assert.ok(Math.abs(left - 0.1) < 1e-9, 'the middle row is not bent sideways');
   },
 
+  'defense: placed tools move for free, then need a moment to set up'() {
+    const s = defense.create(0);
+    defense.tap(s, 5, 5);
+    const [first, ...rest] = spots(s);
+    defense.place(s, ...first, 'spray');
+    const tool = s.tools[0];
+    const coins = s.coins;
+    const to = rest.find(([x, y]) => Math.hypot(x - first[0], y - first[1]) > 80);
+
+    // by dragging
+    assert.ok(defense.grab(s, ...first));
+    defense.carry(s, ...to);
+    defense.release(s, ...to);
+    assert.deepStrictEqual([tool.x, tool.y, s.coins], [...to, coins]);
+    assert.ok(tool.wait >= 1);
+
+    // onto the hallway: stays put
+    const hall = s.path[40];
+    defense.grab(s, ...to);
+    defense.release(s, hall.x, hall.y);
+    assert.deepStrictEqual([tool.x, tool.y], to);
+
+    // with the Move button
+    defense.tap(s, ...to);
+    defense.button(s, 'move');
+    defense.tap(s, ...first);
+    assert.deepStrictEqual([tool.x, tool.y, s.coins], [...first, coins]);
+    assert.strictEqual(s.moving, null);
+  },
+
   'sweeper: first click is safe and a full clear wins'() {
     for (let n = 0; n < 50; n++) {
       const board = minesweeper.newBoard('easy');

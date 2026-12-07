@@ -485,20 +485,78 @@ select { font: inherit; padding: 2px 4px; color: var(--text); background: var(--
 .balloon { position: fixed; right: 4px; bottom: calc(46px + var(--bezel)); z-index: 1001; width: 240px; padding: 10px 12px; text-align: left; font-size: 12px; color: #111; background: #ffffe1; border: 1px solid #333; border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .balloon strong { display: block; }
 
-@media (max-width: 699px) {
+/* Maximize button and resize corner */
+.tb-max[aria-pressed="true"] { filter: brightness(1.25); }
+.grip {
+  position: sticky;
+  bottom: 0;
+  align-self: flex-end;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -18px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--line) 3px 5px);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+.explorer, .panel { height: var(--app-height, min(420px, calc(100dvh - 140px - var(--bezel) * 2))); }
+button { touch-action: manipulation; }
+
+/* Phones, upright or on their side */
+@media (max-width: 699px), (max-height: 520px) {
   .window {
-    --screen: calc(100vw - 10px - var(--bezel) * 2);
-    left: calc(var(--bezel) + 2px);
-    top: calc(var(--bezel) + 4px);
-    width: calc(100vw - 4px - var(--bezel) * 2);
-    border-width: 2px;
+    --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 190px - var(--bezel) * 2) * 4 / 3)) !important;
+    left: var(--bezel) !important;
+    top: var(--bezel) !important;
+    width: calc(100vw - var(--bezel) * 2) !important;
+    height: calc(100dvh - 40px - var(--bezel) * 2) !important;
+    max-height: none !important;
+    border-width: 0;
+    border-radius: 0;
   }
-  .window-defense, .window-app { --screen: calc(100vw - 10px - var(--bezel) * 2); }
-  .shop { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .titlebar { cursor: default; }
-  .body { padding: 2px; }
-  .tb { width: 30px; height: 30px; }
-  .task span { display: none; }
+  .window-defense { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 300px - var(--bezel) * 2) * 4 / 3)) !important; }
+  .titlebar { cursor: default; padding: 3px 6px; }
+  .tb { width: 36px; height: 34px; }
+  .tb-max, .grip { display: none; }
+  .hint { display: none; }
+  .body { padding: 2px 0; }
+  .btn { min-height: 40px; }
+  .actions { gap: 4px; padding: 4px; }
+  .shop { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .btn.tool { min-height: 0; padding: 3px 1px; font-size: 10px; }
+  .btn.tool .pix { width: 24px !important; height: 24px !important; }
+  .inspect { min-height: 40px; }
+  .inspect p { font-size: 11px; }
+
+  /* Apps use the whole window */
+  .window-app .body { flex: 1; min-height: 0; }
+  .explorer, .panel { height: 100%; }
+
+  /* Icons in a tidy grid */
+  .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); max-height: none; }
+  .shortcut { width: auto; }
+
+  .start-menu { width: min(280px, 90vw); max-height: calc(100dvh - 48px); overflow: auto; }
+  .start-item { padding: 10px; }
+  .tabs { gap: 2px; }
   .task { flex: 0 0 34px; justify-content: center; }
+  .task span { display: none; }
+  .tray { gap: 2px; padding: 0 4px; }
   #clock { display: none; }
+}
+
+/* A phone on its side: screen on the left, buttons on the right */
+@media (max-height: 520px) and (orientation: landscape) {
+  .window:not(.window-app):not(.window-minesweeper) {
+    --screen: min(calc((100dvh - 106px - var(--bezel) * 2) * 4 / 3), 68vw) !important;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+  .window:not(.window-app):not(.window-minesweeper) :is(.titlebar, .status) { grid-column: 1 / -1; }
+  .window:not(.window-app) .actions { grid-column: 2; grid-row: 3; align-content: start; overflow: auto; }
+  .window:not(.window-app) .shop { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .window:not(.window-app) .inspect { flex-wrap: wrap; }
+  .window-minesweeper .mines-grid { --cell: calc((100dvh - 230px) / var(--cols)); }
 }

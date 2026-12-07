@@ -13,6 +13,7 @@
   const FIRST_BREAK = 15; // seconds to build before wave 1
   const BREAK = 8; // seconds between waves
   const SPEEDS = [1, 2, 3];
+  const SETUP = 1; // seconds before a moved tool works again
   const PER_HIT = 0.002; // resistance a kind of germ gains from each drug hit
   const MAX_RESISTANCE = 0.75; // drugs get weak on an adapted germ, never useless
   const OUTBREAKS = [8, 12, 17]; // waves made only of viruses
@@ -95,7 +96,7 @@
     const s = {
       path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
       queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
-      choice: null, picked: null, ghost: null, resistance: {}, next: FIRST_BREAK, speed: 1,
+      choice: null, picked: null, ghost: null, moving: null, held: null, resistance: {}, next: FIRST_BREAK, speed: 1,
       cards: [], seen: new Set()
     };
     announce(s);
@@ -118,12 +119,21 @@
   const upgradeCost = tool => TOOLS[tool.type].cost * tool.level;
   const sellValue = tool => Math.floor((TOOLS[tool.type].cost * (1 + (tool.level * (tool.level - 1)) / 2)) * 0.7);
 
-  function canPlace(s, x, y) {
+  // `self` is a tool being moved, which may overlap its own old spot.
+  function canPlace(s, x, y, self) {
     if (x < 16 || x > A.W - 16 || y < 16 || y > A.H - 16) return false;
     const end = s.path[s.path.length - 1];
     if (Math.hypot(x - end.x, y - end.y) < 44) return false;
     if (s.path.some(p => Math.hypot(x - p.x, y - p.y) < PATH_GAP)) return false;
-    return !s.tools.some(t => Math.hypot(x - t.x, y - t.y) < TOOL_GAP);
+    return !s.tools.some(t => t !== self && Math.hypot(x - t.x, y - t.y) < TOOL_GAP);
+  }
+
+  function relocate(s, tool, x, y) {
+    if (!canPlace(s, x, y, tool)) return false;
+    Object.assign(tool, { x, y, age: 0, wait: Math.max(tool.wait, SETUP) });
+    A.burst(s.bits, x, y + 8, TOOLS[tool.type].color, 10, 60);
+    A.sfx('build');
+    return true;
   }
 
   function place(s, x, y, type = s.choice) {
@@ -400,7 +410,11 @@
       // A bounce when placed or upgraded, and a squash when it fires.
       const drop = Math.max(0, 1 - tool.age * 4);
       const squash = tool.kick > 0 ? tool.kick : 0;
+      // The tool you are dragging leaves a faint copy behind.
+      const lifted = s.held && s.held.moved && s.held.tool === tool;
+      ctx.globalAlpha = lifted ? 0.3 : 1;
       A.sprite(ctx, TOOLS[tool.type].sprite, tool.x, tool.y - drop * 18, 32, 1 + squash, 1 - squash);
+      ctx.globalAlpha = 1;
       for (let i = 0; i < tool.level; i++) {
         ctx.fillStyle = '#ffd447';
         ctx.fillRect(tool.x - tool.level * 4 + i * 8 + 1, tool.y + 17, 6, 4);
@@ -452,6 +466,12 @@
     for (const r of s.rings) ring(ctx, r.x, r.y, r.r * (1 - r.life), r.color, r.life * 3);
     A.drawParticles(ctx, s.bits);
 
+    if (s.held && s.held.moved) {
+      const { tool, x, y } = s.held;
+      ring(ctx, x, y, reach(tool.type, tool.level), canPlace(s, x, y, tool) ? '#4cd679' : '#e5484d', 0.8);
+      A.sprite(ctx, TOOLS[tool.type].sprite, x, y - 4, 36);
+    }
+
     if (s.ghost) {
       const ok = canPlace(s, s.ghost.x, s.ghost.y) && s.coins >= TOOLS[s.choice].cost;
       ring(ctx, s.ghost.x, s.ghost.y, TOOLS[s.choice].range, ok ? '#4cd679' : '#e5484d', 0.8);
@@ -496,12 +516,38 @@
     s.choice = null;
     s.picked = null;
     s.ghost = null;
+    s.moving = null;
+  }
+
+  // Dragging a placed tool: grab it, carry it, drop it.
+  function grab(s, x, y) {
+    if (s.cards.length || s.choice || s.moving) return false;
+    const tool = toolAt(s, x, y);
+    if (!tool) return false;
+    s.held = { tool, x: tool.x, y: tool.y, moved: false };
+    return true;
+  }
+
+  function carry(s, x, y) {
+    if (s.held) Object.assign(s.held, { x, y, moved: true });
+  }
+
+  // x is null when the drag is given up.
+  function release(s, x, y) {
+    const held = s.held;
+    s.held = null;
+    if (held && x !== null && relocate(s, held.tool, x, y)) deselect(s);
   }
 
   function tap(s, x, y) {
     s.ghost = null;
     if (s.cards.length) {
       s.cards.shift();
+      return;
+    }
+    // After pressing Move, the next tap is the new spot.
+    if (s.moving) {
+      if (toolAt(s, x, y) === s.moving || relocate(s, s.moving, x, y)) deselect(s);
       return;
     }
     const tool = toolAt(s, x, y);
@@ -527,6 +573,7 @@
   // The line under the screen: what is selected and what it does.
   function info(s) {
     if (s.cards.length) return 'Read the card, then tap the screen.';
+    if (s.moving) return 'Tap the new spot. Moving is free.';
     if (s.picked) {
       const { type, level } = s.picked;
       if (level >= MAX_LEVEL) return `${TOOLS[type].name}, level ${level} of ${MAX_LEVEL}. Fully upgraded.`;
@@ -534,7 +581,7 @@
       return `${TOOLS[type].name}, level ${level} of ${MAX_LEVEL}. Upgrade: damage ${change(strength)}, reach ${change(reach)}.`;
     }
     if (s.choice) return `${TOOLS[s.choice].name}: ${TOOLS[s.choice].about}`;
-    return 'Pick a tool, or tap one you placed to upgrade it.';
+    return 'Pick a tool. Tap a placed one to upgrade it, or drag it to move it.';
   }
 
   function buttons(s) {
@@ -551,6 +598,7 @@
       drag: true
     }));
     if (s.picked) {
+      list.push({ id: 'move', row: 'info', label: 'Move', pressed: s.moving === s.picked });
       const full = s.picked.level >= MAX_LEVEL;
       if (!full) list.push({ id: 'upgrade', row: 'info', label: 'Upgrade', price: upgradeCost(s.picked), primary: true, disabled: s.coins < upgradeCost(s.picked) });
       list.push({ id: 'sell', row: 'info', label: 'Sell for', price: sellValue(s.picked) });
@@ -572,6 +620,8 @@
       s.speed = SPEEDS[(SPEEDS.indexOf(s.speed) + 1) % SPEEDS.length];
     } else if (id === 'wave') {
       sendWave(s);
+    } else if (s.picked && id === 'move') {
+      s.moving = s.moving ? null : s.picked;
     } else if (s.picked && id === 'upgrade') {
       upgrade(s, s.picked);
     } else if (s.picked && id === 'sell') {
@@ -591,13 +641,16 @@
     id: 'defense',
     title: 'Germ Defense',
     icon: 'germ',
-    hint: 'Drag or tap a tool onto the floor. Esc or right click lets go. Keys: 1 to 7, space, U, F.',
+    hint: 'Drag or tap a tool onto the floor. Esc or right click lets go. Drag a placed tool to move it. Keys: 1 to 7, space, U, M, F.',
     intro: [],
     autoStart: true,
     create,
     update,
     draw,
     tap,
+    grab,
+    carry,
+    release,
     hover(s, x, y) {
       s.ghost = x === null || !s.choice || s.cards.length || toolAt(s, x, y) ? null : { x, y };
     },
@@ -607,6 +660,7 @@
       else if (key >= '1' && key <= '7') button(s, ORDER[Number(key) - 1]);
       else if (key === ' ') sendWave(s);
       else if (key === 'u') button(s, 'upgrade');
+      else if (key === 'm') button(s, 'move');
       else if (key === 'f') button(s, 'speed');
     },
     buttons,

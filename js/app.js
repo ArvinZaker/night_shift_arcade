@@ -9,6 +9,8 @@
   const ORDER = ['computer', ...GAMES, 'control'];
   const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
   const find = id => A.games[id] || A.apps[id];
+  // Phones and short screens: windows fill the screen and cannot be moved.
+  const compact = () => Boolean(window.matchMedia && window.matchMedia('(max-width: 699px), (max-height: 520px)').matches);
   const BEST_LABEL = { pagers: 'Best', ecg: 'Best', dash: 'Best', defense: 'Best wave', minesweeper: 'Wins' };
 
   const $ = selector => document.querySelector(selector);
@@ -61,6 +63,7 @@
         <h2></h2>
         <button type="button" class="tb tb-restart" title="Restart" aria-label="Restart">↻</button>
         <button type="button" class="tb tb-min" title="Minimize" aria-label="Minimize">_</button>
+        <button type="button" class="tb tb-max" title="Maximize" aria-label="Maximize" aria-pressed="false">□</button>
         <button type="button" class="tb tb-close" title="Close" aria-label="Close">×</button>
       </header>
       <div class="status"><span class="hud"></span><span class="best"></span></div>
@@ -70,7 +73,8 @@
         <div class="row inspect"><p aria-live="polite"></p><span></span></div>
         <div class="row controls"></div>
       </div>
-      <p class="hint"></p>`;
+      <p class="hint"></p>
+      <div class="grip" title="Drag to resize" aria-hidden="true"></div>`;
     el.querySelector('h2').append(A.icon(game.icon, 18), game.title);
     el.querySelector('.hint').textContent = game.hint || '';
     // Apps have no score, restart button or hint line.
@@ -107,6 +111,11 @@
       if (view.canvas) view.canvas.focus({ preventScroll: true });
     });
     el.querySelector('.tb-min').addEventListener('click', () => minimize(view));
+    el.querySelector('.tb-max').addEventListener('click', () => maximize(view));
+    el.querySelector('.titlebar').addEventListener('dblclick', e => {
+      if (!e.target.closest('button') && !compact()) maximize(view);
+    });
+    resizer(view, el.querySelector('.grip'));
     el.querySelector('.tb-close').addEventListener('click', () => close(view));
     el.addEventListener('pointerdown', e => {
       if (!e.target.closest('.tb-min, .tb-close')) focus(view);
@@ -149,7 +158,8 @@
       // A click that only brings the window forward does not also play.
       if (active !== view || e.button > 0) return;
       const p = point(e);
-      view.play.tap(p.x, p.y);
+      if (view.play.grab(p.x, p.y)) dragPiece(view, e, p);
+      else view.play.tap(p.x, p.y);
     });
     canvas.addEventListener('pointermove', e => {
       const p = point(e);
@@ -227,26 +237,108 @@
     document.addEventListener('pointercancel', end);
   }
 
+  // Follows the pointer until it is let go.
+  function track(move, done) {
+    const end = e => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+      if (done) done(e);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
+  }
+
+  // Something on the playing field is being dragged. Without movement it is a tap.
+  function dragPiece(view, from, start) {
+    let moved = false;
+    track(e => {
+      if (!moved && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 8) return;
+      moved = true;
+      const p = view.point(e);
+      view.play.carry(p.x, p.y);
+    }, e => {
+      const p = view.point(e);
+      const dropped = moved && e.type === 'pointerup' && p.inside;
+      view.play.release(dropped ? p.x : null, dropped ? p.y : null);
+      if (!moved && e.type === 'pointerup') view.play.tap(start.x, start.y);
+    });
+  }
+
   function drag(view, handle) {
     handle.addEventListener('pointerdown', e => {
-      if (e.target.closest('button') || window.innerWidth < 700) return;
+      if (e.target.closest('button') || compact() || view.max) return;
       const box = view.el.getBoundingClientRect();
       const dx = e.clientX - box.left;
       const dy = e.clientY - box.top;
-      view.el.style.maxHeight = `${box.height}px`;
-      const move = m => {
-        view.el.classList.add('is-moved');
+      track(m => {
         view.el.style.left = `${Math.max(0, Math.min(window.innerWidth - 80, m.clientX - dx))}px`;
         view.el.style.top = `${Math.max(0, Math.min(window.innerHeight - 80, m.clientY - dy))}px`;
-      };
-      const end = () => {
-        document.removeEventListener('pointermove', move);
-        document.removeEventListener('pointerup', end);
-      };
-      document.addEventListener('pointermove', move);
-      document.addEventListener('pointerup', end);
+      });
     });
   }
+
+  // The space windows may use: above the taskbar, inside the monitor frame.
+  function room() {
+    const bar = $('.taskbar').getBoundingClientRect();
+    return { left: bar.left, top: bar.left, width: bar.width, height: bar.top - bar.left };
+  }
+
+  // Games keep their 4:3 screen, so only the width is chosen; apps take both.
+  function resize(view, width, height) {
+    const space = room();
+    const around = view.el.offsetHeight - view.body.offsetHeight;
+    let widest = space.width - 12;
+    if (view.canvas) widest = Math.min(widest, ((space.height - around - 12) * 4) / 3);
+    view.el.style.setProperty('--screen', `${Math.round(Math.max(280, Math.min(widest, width)))}px`);
+    if (!view.canvas && height) {
+      view.el.style.setProperty('--app-height', `${Math.round(Math.max(200, Math.min(space.height - 44, height)))}px`);
+    }
+    if (view !== active) render(view);
+  }
+
+  function resizer(view, grip) {
+    grip.addEventListener('pointerdown', e => {
+      if (compact() || view.max) return;
+      e.preventDefault();
+      const box = view.el.getBoundingClientRect();
+      const width = view.body.offsetWidth;
+      const height = view.body.offsetHeight;
+      view.el.style.left = `${box.left}px`;
+      view.el.style.top = `${box.top}px`;
+      track(m => {
+        const dx = m.clientX - e.clientX;
+        const dy = m.clientY - e.clientY;
+        resize(view, width + (view.canvas ? Math.max(dx, (dy * 4) / 3) : dx), height + dy);
+      });
+    });
+  }
+
+  function fill(view) {
+    const space = room();
+    view.el.style.top = `${space.top}px`;
+    resize(view, space.width, space.height);
+    view.el.style.left = `${space.left + Math.max(0, (space.width - view.el.offsetWidth) / 2)}px`;
+  }
+
+  function maximize(view) {
+    const button = view.el.querySelector('.tb-max');
+    if (view.max !== undefined && view.max !== false) {
+      view.el.style.cssText = view.max;
+      view.max = false;
+    } else {
+      view.max = view.el.style.cssText;
+      fill(view);
+    }
+    focus(view);
+    view.el.style.zIndex = ++layer;
+    button.setAttribute('aria-pressed', String(view.max !== false));
+  }
+
+  window.addEventListener('resize', () => {
+    for (const view of windows.values()) if (view.max !== undefined && view.max !== false) fill(view);
+  });
 
   function focus(view) {
     if (active === view) return;
