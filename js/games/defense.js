@@ -13,26 +13,36 @@
   const FIRST_BREAK = 15; // seconds to build before wave 1
   const BREAK = 8; // seconds between waves
   const SPEEDS = [1, 2, 3];
-  const RESIST = 0.25; // share of damage a germ takes from a tool it resists
   const PER_DOSE = 0.0015; // antibiotic resistance gained with every dose
   const RECOVERY = 0.08; // resistance lost by a wave with no antibiotic doses
   const MAX_RESISTANCE = 0.95;
 
   const TOOLS = {
-    spray: { name: 'Sanitizer', sprite: 'sanitizer', cost: 50, range: 78, rate: 0.45, power: 10, color: '#7fe3ff' },
-    soap: { name: 'Soap', sprite: 'soap', cost: 70, range: 70, rate: 1.0, power: 7, splash: 34, slow: 1.5, color: '#ff8ac4' },
-    uv: { name: 'UV lamp', sprite: 'uvlamp', cost: 120, range: 60, rate: 0.9, power: 15, pulse: true, color: '#a06cf0' },
-    steam: { name: 'Steam jet', sprite: 'steam', cost: 150, range: 150, rate: 1.5, power: 75, color: '#ffffff' },
-    antibiotic: { name: 'Antibiotic', sprite: 'antibiotic', cost: 80, range: 95, rate: 0.6, power: 48, color: '#ffd447' }
+    spray: { name: 'Sanitizer', sprite: 'sanitizer', cost: 50, range: 78, rate: 0.45, power: 10, color: '#7fe3ff', about: 'Cheap and quick. Weak on spores, useless on prions.' },
+    soap: { name: 'Soap', sprite: 'soap', cost: 70, range: 70, rate: 1.0, power: 7, splash: 34, slow: 1.5, color: '#ff8ac4', about: 'Splashes a group and slows it down.' },
+    uv: { name: 'UV lamp', sprite: 'uvlamp', cost: 120, range: 60, rate: 0.9, power: 15, pulse: true, color: '#a06cf0', about: 'Hits everything close by. Useless on prions.' },
+    steam: { name: 'Steam jet', sprite: 'steam', cost: 280, range: 125, rate: 2.2, power: 70, color: '#ffffff', about: 'Slow, long reach, one heavy hit.' },
+    antibiotic: { name: 'Antibiotic', sprite: 'antibiotic', cost: 80, range: 95, rate: 0.6, power: 48, color: '#ffd447', about: 'Strong on bacteria until they adapt. Nothing on viruses.' },
+    bleach: { name: 'Bleach', sprite: 'bleach', cost: 140, range: 68, rate: 0.9, power: 28, color: '#cfe8ff', about: 'Short reach. The one tool that works well on prions.' }
   };
-  const ORDER = ['spray', 'soap', 'uv', 'steam', 'antibiotic'];
+  const ORDER = ['spray', 'soap', 'uv', 'steam', 'antibiotic', 'bleach'];
 
+  // `takes` is the share of damage a tool does to that germ; unlisted tools do all of it.
   const GERMS = {
-    coccus: { hp: 26, speed: 36, reward: 5, harm: 1, size: 26 },
-    rod: { hp: 18, speed: 62, reward: 5, harm: 1, size: 24 },
-    spore: { hp: 80, speed: 25, reward: 9, harm: 2, size: 30, resists: ['spray', 'antibiotic'] },
-    superbug: { hp: 520, speed: 21, reward: 60, harm: 6, size: 46, resists: ['antibiotic'] }
+    coccus: { hp: 26, speed: 36, reward: 5, harm: 1, size: 26, takes: {},
+      name: 'BACTERIA: COCCI', notes: ['Everything works on these.', 'Antibiotics too, until they adapt.'] },
+    rod: { hp: 18, speed: 62, reward: 5, harm: 1, size: 24, takes: {},
+      name: 'BACTERIA: RODS', notes: ['Small and fast.', 'Soap slows them down.'] },
+    virus: { hp: 22, speed: 48, reward: 5, harm: 1, size: 24, takes: { antibiotic: 0 },
+      name: 'VIRUS', notes: ['Antibiotics do nothing.', 'Sanitizer, soap and UV work.'] },
+    spore: { hp: 80, speed: 25, reward: 9, harm: 2, size: 30, takes: { spray: 0.2, antibiotic: 0 },
+      name: 'SPORE', notes: ['Shrugs off sanitizer and antibiotics.', 'Bleach and steam work well.'] },
+    prion: { hp: 60, speed: 24, reward: 12, harm: 3, size: 28, takes: { spray: 0, uv: 0, antibiotic: 0, soap: 0.15, steam: 0.25 },
+      name: 'PRION', notes: ['Only bleach works well.', 'Buy some before they arrive.'] },
+    superbug: { hp: 520, speed: 21, reward: 60, harm: 6, size: 46, takes: { antibiotic: 0.25 },
+      name: 'SUPERBUG', notes: ['Antibiotics barely touch it.', 'Throw everything else at it.'] }
   };
+  const takes = (type, tool) => GERMS[type].takes[tool] ?? 1;
 
   const MAPS = [
     [[-20, 60], [90, 55], [170, 110], [110, 190], [60, 270], [150, 315], [250, 270], [225, 170], [270, 80], [380, 60], [420, 150], [350, 230], [380, 300], [448, 306]],
@@ -81,11 +91,24 @@
 
   function create(map = Math.floor(Math.random() * MAPS.length)) {
     const path = curve(MAPS[map]);
-    return {
+    const s = {
       path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
       queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
-      choice: 'spray', picked: null, ghost: null, resistance: 0, resting: false, dosed: false, next: FIRST_BREAK, speed: 1
+      choice: null, picked: null, ghost: null, resistance: 0, resting: false, dosed: false, next: FIRST_BREAK, speed: 1,
+      cards: [], seen: new Set()
     };
+    announce(s);
+    return s;
+  }
+
+  // Queue a card for each germ the coming wave brings for the first time.
+  // The game waits until the cards are closed.
+  function announce(s) {
+    for (const type of waveList(s.wave + 1)) {
+      if (s.seen.has(type)) continue;
+      s.seen.add(type);
+      s.cards.push(type);
+    }
   }
 
   const length = s => s.path[s.path.length - 1].at;
@@ -131,17 +154,21 @@
     const count = 6 + Math.floor(wave * 1.3);
     for (let i = 0; i < count; i++) {
       if (wave >= 6 && i % 5 === 4) list.push('spore');
+      else if (wave >= 4 && i % 4 === 1) list.push('virus');
       else if (wave >= 3 && i % 3 === 2) list.push('rod');
       else list.push('coccus');
     }
+    if (wave >= 9) for (let i = 0; i < Math.min(4, Math.floor((wave - 7) / 2)); i++) list.splice(3 + i * 5, 0, 'prion');
     if (wave % 5 === 0) for (let i = 0; i < wave / 5; i++) list.push('superbug');
     return list;
   }
 
-  const toughness = wave => 1 + (wave - 1) * 0.16 + (wave - 1) ** 2 * 0.024;
+  const toughness = wave => 1 + (wave - 1) * 0.16 + (wave - 1) ** 2 * 0.008;
 
   function sendWave(s) {
     if (s.running) return;
+    announce(s);
+    s.cards = [];
     s.wave += 1;
     s.queue = waveList(s.wave);
     s.running = true;
@@ -151,8 +178,7 @@
 
   function hurt(s, germ, power, tool) {
     if (germ.hp <= 0) return;
-    let damage = power;
-    if ((GERMS[germ.type].resists || []).includes(tool)) damage *= RESIST;
+    let damage = power * takes(germ.type, tool);
     if (tool === 'antibiotic') damage *= 1 - s.resistance;
     germ.hp -= damage;
     germ.hit = 0.12;
@@ -162,11 +188,12 @@
     A.sfx('pop');
   }
 
-  // The germ in range that is furthest along the hallway.
+  // The germ in range that is furthest along, skipping any this tool cannot hurt.
   function target(s, tool, range) {
     let best = null;
     for (const g of s.germs) {
-      if (g.hp > 0 && Math.hypot(g.x - tool.x, g.y - tool.y) <= range && (!best || g.at > best.at)) best = g;
+      if (g.hp <= 0 || !takes(g.type, tool.type)) continue;
+      if (Math.hypot(g.x - tool.x, g.y - tool.y) <= range && (!best || g.at > best.at)) best = g;
     }
     return best;
   }
@@ -220,7 +247,7 @@
 
   // Fast forward runs the same small step several times, so nothing is skipped.
   function update(s, dt) {
-    for (let i = 0; i < s.speed && s.clean > 0; i++) tick(s, dt);
+    for (let i = 0; i < s.speed && s.clean > 0 && !s.cards.length; i++) tick(s, dt);
   }
 
   function tick(s, dt) {
@@ -295,6 +322,7 @@
         s.banner = { text: 'THE WARD IS SPOTLESS!', life: 5 };
         A.sfx('win');
       } else {
+        announce(s);
         A.sfx('good');
       }
     }
@@ -343,7 +371,18 @@
     if (s.flash > 0) ring(ctx, end.x, end.y - 4, 34, '#e5484d', 0.9);
 
     const picked = s.picked;
-    if (picked) ring(ctx, picked.x, picked.y, TOOLS[picked.type].range * (1 + (picked.level - 1) * 0.12), '#ffd447', 0.7);
+    if (picked) {
+      ring(ctx, picked.x, picked.y, reach(picked.type, picked.level), '#ffd447', 0.7);
+      if (picked.level < MAX_LEVEL) {
+        // Dashed circle: the reach after upgrading.
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = '#4cd679';
+        ctx.beginPath();
+        ctx.arc(picked.x, picked.y, reach(picked.type, picked.level + 1), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
     for (const tool of s.tools) {
       // A bounce when placed or upgraded, and a squash when it fires.
       const drop = Math.max(0, 1 - tool.age * 4);
@@ -353,6 +392,14 @@
         ctx.fillStyle = '#ffd447';
         ctx.fillRect(tool.x - tool.level * 4 + i * 8 + 1, tool.y + 17, 6, 4);
       }
+      if (tool.level < MAX_LEVEL && s.coins >= upgradeCost(tool)) {
+        // A bobbing green arrow: this one can be upgraded now.
+        const y = tool.y - 22 + Math.sin(s.time * 5) * 2;
+        ctx.fillStyle = '#4cd679';
+        ctx.fillRect(tool.x + 9, y, 4, 4);
+        ctx.fillRect(tool.x + 6, y + 4, 10, 4);
+        ctx.fillRect(tool.x + 9, y + 8, 4, 5);
+      }
     }
 
     for (const g of s.germs) {
@@ -361,7 +408,7 @@
       A.sprite(ctx, g.type, g.x, g.y + Math.sin(s.time * 6 + g.seed) * 2, size, 1 + wobble, 1 - wobble);
       if (g.hit > 0) ring(ctx, g.x, g.y, size / 2, '#ffffff', 0.8);
       // A gold shell shows germs that have adapted to antibiotics.
-      if (s.resistance >= 0.4 && g.type !== 'spore') ring(ctx, g.x, g.y, size / 2 + 2, '#ffd447', s.resistance);
+      if (s.resistance >= 0.4 && takes(g.type, 'antibiotic') === 1) ring(ctx, g.x, g.y, size / 2 + 2, '#ffd447', s.resistance);
       if (g.slow > 0) {
         ring(ctx, g.x - size / 3, g.y + size / 3, 4, '#ffffff', 0.9);
         ring(ctx, g.x + size / 3, g.y - size / 4, 3, '#ffffff', 0.9);
@@ -384,7 +431,7 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(shot.x, shot.y - 3, 5, 6);
       } else {
-        ctx.fillStyle = '#7fe3ff';
+        ctx.fillStyle = TOOLS[shot.type].color;
         ctx.fillRect(shot.x - 3, shot.y - 3, 6, 6);
       }
     }
@@ -407,51 +454,107 @@
       const seconds = Math.ceil(s.next);
       A.text(ctx, s.wave ? `Next wave in ${seconds}` : `Place your tools. First wave in ${seconds}`, A.W / 2, 18, 14);
     }
+    if (s.cards.length) card(ctx, s.cards[0]);
+  }
+
+  function card(ctx, type) {
+    const germ = GERMS[type];
+    ctx.fillStyle = '#14162b';
+    ctx.fillRect(54, 70, A.W - 108, 220);
+    ctx.fillStyle = '#ffd447';
+    ctx.fillRect(58, 74, A.W - 116, 212);
+    ctx.fillStyle = '#14203f';
+    ctx.fillRect(61, 77, A.W - 122, 206);
+    A.text(ctx, 'NEW ARRIVAL', A.W / 2, 96, 13, '#7fe3ff');
+    A.sprite(ctx, type, A.W / 2, 140, 60);
+    A.text(ctx, germ.name, A.W / 2, 188, 20, '#ffd447');
+    germ.notes.forEach((line, i) => A.text(ctx, line, A.W / 2, 216 + i * 21, 14));
+    A.text(ctx, 'Tap or press space', A.W / 2, 268, 12, '#9fb3d1');
   }
 
   function toolAt(s, x, y) {
     return s.tools.find(t => Math.hypot(x - t.x, y - t.y) < 18) || null;
   }
 
+  function deselect(s) {
+    s.choice = null;
+    s.picked = null;
+    s.ghost = null;
+  }
+
   function tap(s, x, y) {
     s.ghost = null;
+    if (s.cards.length) {
+      s.cards.shift();
+      return;
+    }
     const tool = toolAt(s, x, y);
     if (tool) {
-      s.picked = s.picked === tool ? null : tool;
+      const same = s.picked === tool;
+      deselect(s);
+      if (!same) s.picked = tool;
     } else if (s.picked) {
-      s.picked = null;
-    } else {
-      place(s, x, y);
+      deselect(s);
+    } else if (s.choice && place(s, x, y)) {
+      deselect(s);
     }
   }
 
+  function reach(type, level) {
+    return TOOLS[type].range * (1 + (level - 1) * 0.12);
+  }
+
+  function strength(type, level) {
+    return TOOLS[type].power * (1 + (level - 1) * 0.9);
+  }
+
+  // The line under the screen: what is selected and what it does.
+  function info(s) {
+    if (s.cards.length) return 'Read the card, then tap the screen.';
+    if (s.picked) {
+      const { type, level } = s.picked;
+      if (level >= MAX_LEVEL) return `${TOOLS[type].name}, level ${level} of ${MAX_LEVEL}. Fully upgraded.`;
+      const change = f => `${Math.round(f(type, level))} → ${Math.round(f(type, level + 1))}`;
+      return `${TOOLS[type].name}, level ${level} of ${MAX_LEVEL}. Upgrade: damage ${change(strength)}, reach ${change(reach)}.`;
+    }
+    if (s.choice) return `${TOOLS[s.choice].name}: ${TOOLS[s.choice].about}`;
+    return 'Pick a tool, or tap one you placed to upgrade it.';
+  }
+
   function buttons(s) {
+    const reading = s.cards.length > 0;
     const list = ORDER.map((type, i) => ({
       id: type,
+      row: 'shop',
       icon: TOOLS[type].sprite,
-      label: `${TOOLS[type].name} ${TOOLS[type].cost}`,
-      title: `Key ${i + 1}. Tap the floor or drag it there.`,
-      pressed: s.choice === type && !s.picked,
-      disabled: s.coins < TOOLS[type].cost,
+      label: TOOLS[type].name,
+      price: TOOLS[type].cost,
+      title: `Key ${i + 1}. ${TOOLS[type].about}`,
+      pressed: s.choice === type,
+      disabled: reading || s.coins < TOOLS[type].cost,
       drag: true
     }));
     if (s.picked) {
       const full = s.picked.level >= MAX_LEVEL;
-      list.push({ id: 'upgrade', label: full ? 'Max level' : `Upgrade ${upgradeCost(s.picked)}`, disabled: full || s.coins < upgradeCost(s.picked) });
-      list.push({ id: 'sell', label: `Sell +${sellValue(s.picked)}` });
+      if (!full) list.push({ id: 'upgrade', row: 'info', label: 'Upgrade', price: upgradeCost(s.picked), primary: true, disabled: s.coins < upgradeCost(s.picked) });
+      list.push({ id: 'sell', row: 'info', label: 'Sell for', price: sellValue(s.picked) });
     }
     if (s.tools.some(t => t.type === 'antibiotic')) {
       list.push({ id: 'rest', label: s.resting ? 'Antibiotics off' : 'Antibiotics on', title: 'Rest them so resistance can fall', pressed: !s.resting });
     }
     list.push({ id: 'speed', label: `Speed ${s.speed}x`, title: 'Key F. Fast forward.' });
-    list.push({ id: 'wave', label: s.running ? 'Wave running' : 'Send now', disabled: s.running, primary: true });
+    list.push({ id: 'wave', label: s.running ? 'Wave running' : 'Send now', disabled: s.running || reading, primary: true });
     return list;
   }
 
   function button(s, id) {
-    if (TOOLS[id]) {
-      s.choice = id;
-      s.picked = null;
+    if (s.cards.length && id !== 'speed' && id !== 'rest') return;
+    // "drag:x" always selects; a plain press on a selected tool lets go of it.
+    const type = id.replace('drag:', '');
+    if (TOOLS[type]) {
+      const letGo = id === type && s.choice === type;
+      deselect(s);
+      if (!letGo) s.choice = type;
     } else if (id === 'speed') {
       s.speed = SPEEDS[(SPEEDS.indexOf(s.speed) + 1) % SPEEDS.length];
     } else if (id === 'rest') {
@@ -469,7 +572,7 @@
     id: 'defense',
     title: 'Germ Defense',
     icon: 'coccus',
-    hint: 'Drag a tool beside the hallway. Tap a tool to upgrade or sell it. Spores shrug off sanitizer and antibiotics. Germs adapt to antibiotics with every dose. Waves start on their own. Keys: 1 to 5, space sends the next wave, F speeds up.',
+    hint: 'Drag or tap a tool onto the floor. Esc or right click lets go. Keys: 1 to 6, space, U, F.',
     intro: [],
     autoStart: true,
     create,
@@ -477,16 +580,19 @@
     draw,
     tap,
     hover(s, x, y) {
-      s.ghost = x === null || toolAt(s, x, y) ? null : { x, y };
+      s.ghost = x === null || !s.choice || s.cards.length || toolAt(s, x, y) ? null : { x, y };
     },
     key(s, key) {
-      if (key >= '1' && key <= '5') button(s, ORDER[Number(key) - 1]);
+      if (s.cards.length && (key === ' ' || key === 'Enter')) s.cards.shift();
+      else if (key === 'Escape') deselect(s);
+      else if (key >= '1' && key <= '6') button(s, ORDER[Number(key) - 1]);
       else if (key === ' ') sendWave(s);
       else if (key === 'u') button(s, 'upgrade');
       else if (key === 'f') button(s, 'speed');
     },
     buttons,
     button,
+    info,
     isOver: s => s.clean <= 0,
     score: s => s.cleared,
     hud: s => `Wave ${s.wave}${s.wave > WAVES ? '' : `/${WAVES}`}   Coins ${s.coins}   Ward clean ${s.clean}/${CLEAN}` +

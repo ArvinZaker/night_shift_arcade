@@ -58,6 +58,26 @@
       '..kyyyyyk...', '.kkkyyyk....', '.kwwkkk.....', 'kwwwwwk.....',
       'kwswwk......', 'kwwwwk...kk.', '.kkkk...kddk', '..kkkkkkkkk.'
     ],
+    virus: [
+      '.....rr.....', '..r..kk..r..', '...kkcckk...', '..kccccccck.',
+      '.kcwwccwwck.', 'rkcwkccwkckr', 'rkccccccccckr', '.kccckkccck.',
+      '..kccccccck.', '...kkcckk...', '..r..kk..r..', '.....rr.....'
+    ],
+    prion: [
+      '..kkk.......', '.kpppk..kk..', 'kpkkppkkppk.', 'kpk.kppppkpk',
+      '.k...kkkk.pk', '..kkk....kpk', '.kpwpk..kppk', 'kppkppkkppk.',
+      'kpk.kppppk..', 'kpk..kkkk...', '.kpkk.......', '..kk........'
+    ],
+    bleach: [
+      '..kkkk......', '..kbbbkk....', '...kk.......', '...kbbk.....',
+      '..kwwwwk....', '.kwwwwwwk...', '.kwbbbbwk...', '.kwbyybwk...',
+      '.kwbyybwk...', '.kwbbbbwk...', '.kwwwwwwk...', '..kkkkkk....'
+    ],
+    coin: [
+      '....kkkk....', '..kkyyyykk..', '.kyyyyyyyyk.', '.kyyyoooyyk.',
+      'kyyyoyyyyyyk', 'kyyyoyyyyyyk', 'kyyyoyyyyyyk', 'kyyyoyyyyyyk',
+      '.kyyyoooyyk.', '.kyyyyyyyyk.', '..kkyyyykk..', '....kkkk....'
+    ],
     door: [
       'kkkkkkkkkkkk', 'kbbbbbkbbbbk', 'kbcccbkbcccb', 'kbcccbkbcccb',
       'kbbbbbkbbbbk', 'kbbwwbkbbbbk', 'kbwrrwkbbbbk', 'kbbwwbkbbbbk',

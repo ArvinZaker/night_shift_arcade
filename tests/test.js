@@ -9,6 +9,7 @@ require('../js/sprites.js');
 const A = globalThis.Arcade;
 const { pagers, ecg, dash, defense, minesweeper } = A.games;
 const DT = 1 / 60;
+const MIX = ['spray', 'soap', 'bleach', 'uv', 'spray', 'steam'];
 
 // Repeatable randomness so a failure can be replayed.
 let seed = 1;
@@ -127,7 +128,7 @@ const checks = {
       const idle = playDefense(map, () => {});
       assert.ok(idle.cleared < 4, `map ${map} idle cleared ${idle.cleared}`);
 
-      const smart = playDefense(map, builder(['spray', 'soap', 'spray', 'uv', 'steam']));
+      const smart = playDefense(map, builder(MIX));
       assert.ok(smart.won, `map ${map} sensible build cleared only ${smart.cleared}`);
 
       const lazy = playDefense(map, s => {
@@ -158,8 +159,8 @@ const checks = {
       const only = playDefense(map, builder(['antibiotic']));
       assert.ok(!only.won, `map ${map} won on antibiotics alone`);
       // Using them early, then selling them once germs adapt, still wins.
-      const early = builder(['spray', 'soap', 'antibiotic', 'uv', 'steam']);
-      const later = builder(['spray', 'soap', 'spray', 'uv', 'steam']);
+      const early = builder(['antibiotic', 'soap', 'bleach', 'uv', 'spray', 'steam']);
+      const later = builder(MIX);
       let sold = false;
       const careful = playDefense(map, game => {
         if (!sold && game.resistance >= 0.5) {
@@ -178,12 +179,16 @@ const checks = {
   'defense: waves start by themselves, and fast forward is three times quicker'() {
     const s = defense.create(0);
     const seconds = n => { for (let i = 0; i < n * 60; i++) defense.update(s, DT); };
+    seconds(30);
+    assert.strictEqual(s.wave, 0, 'the countdown should wait while a card is open');
+    defense.tap(s, 5, 5);
     seconds(defense.FIRST_BREAK - 1);
     assert.strictEqual(s.wave, 0);
     seconds(2);
     assert.strictEqual(s.wave, 1);
 
     const fast = defense.create(0);
+    defense.key(fast, ' ');
     defense.button(fast, 'speed');
     defense.button(fast, 'speed');
     assert.strictEqual(fast.speed, 3);
@@ -197,6 +202,49 @@ const checks = {
     done.won = true;
     for (let i = 0; i < 60 * 60; i++) defense.update(done, DT);
     assert.strictEqual(done.wave, 0, 'a won game should not start more waves');
+  },
+
+  'defense: each new germ gets one card before its wave'() {
+    const s = defense.create(0);
+    s.clean = 10000;
+    const shown = [];
+    for (let wave = 1; wave <= defense.WAVES; wave++) {
+      shown.push(...s.cards.map(type => `${wave}:${type}`));
+      defense.sendWave(s);
+      while (s.running) defense.update(s, 1 / 30);
+    }
+    assert.deepStrictEqual(shown, ['1:coccus', '3:rod', '4:virus', '5:superbug', '6:spore', '9:prion']);
+  },
+
+  'defense: nothing is selected until you pick, and picking twice lets go'() {
+    const s = defense.create(0);
+    defense.tap(s, 5, 5);
+    const [x, y] = spots(s)[0];
+    defense.tap(s, x, y);
+    assert.strictEqual(s.tools.length, 0);
+    defense.button(s, 'spray');
+    defense.button(s, 'spray');
+    assert.strictEqual(s.choice, null);
+    defense.button(s, 'spray');
+    defense.key(s, 'Escape');
+    assert.strictEqual(s.choice, null);
+    defense.button(s, 'spray');
+    defense.tap(s, x, y);
+    assert.strictEqual(s.tools.length, 1);
+    assert.strictEqual(s.choice, null);
+    defense.tap(s, x, y);
+    assert.strictEqual(s.picked, s.tools[0]);
+    assert.match(defense.info(s), /damage 10 → 19/);
+    defense.tap(s, x, y);
+    assert.strictEqual(s.picked, null);
+  },
+
+  'defense: steam is not an opening buy, and bleach is needed for prions'() {
+    assert.ok(defense.TOOLS.steam.cost > defense.create(0).coins);
+    for (let map = 0; map < defense.MAPS.length; map++) {
+      const without = playDefense(map, builder(['spray', 'soap', 'spray', 'uv', 'steam']));
+      assert.ok(!without.won, `map ${map} won without bleach`);
+    }
   },
 
   'sweeper: first click is safe and a full clear wins'() {

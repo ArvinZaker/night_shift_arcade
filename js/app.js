@@ -63,7 +63,11 @@
       </header>
       <div class="status"><span class="hud"></span><span class="best"></span></div>
       <div class="body"></div>
-      <div class="actions" hidden></div>
+      <div class="actions" hidden>
+        <div class="row shop"></div>
+        <div class="row inspect"><p aria-live="polite"></p><span></span></div>
+        <div class="row controls"></div>
+      </div>
       <p class="hint"></p>`;
     el.querySelector('h2').append(A.icon(game.icon, 18), game.title);
     el.querySelector('.hint').textContent = game.hint;
@@ -121,10 +125,15 @@
       return { x, y, inside: x >= 0 && x <= A.W && y >= 0 && y <= A.H };
     };
     view.point = point;
+    // Right click lets go of whatever is selected.
+    canvas.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      view.play.key('Escape');
+    });
     canvas.addEventListener('pointerdown', e => {
       canvas.focus({ preventScroll: true });
       // A click that only brings the window forward does not also play.
-      if (active !== view) return;
+      if (active !== view || e.button > 0) return;
       const p = point(e);
       view.play.tap(p.x, p.y);
     });
@@ -139,14 +148,21 @@
   function actions(view) {
     if (!view.game.buttons) return;
     const list = view.game.buttons(view.play.state);
-    const shape = list.map(b => `${b.id}:${b.label}`).join('|');
+    const shape = list.map(b => `${b.id}:${b.label}:${b.price}`).join('|');
     if (shape !== view.shown) {
       view.shown = shape;
       view.actions.hidden = false;
-      view.actions.replaceChildren(...list.map(spec => actionButton(view, spec)));
+      view.buttons = list.map(spec => actionButton(view, spec));
+      const row = name => view.buttons.filter((_, i) => (list[i].row || 'controls') === name);
+      view.actions.querySelector('.shop').replaceChildren(...row('shop'));
+      view.actions.querySelector('.inspect span').replaceChildren(...row('info'));
+      view.actions.querySelector('.controls').replaceChildren(...row('controls'));
     }
+    const text = view.game.info ? view.game.info(view.play.state) : '';
+    const info = view.actions.querySelector('.inspect p');
+    if (info.textContent !== text) info.textContent = text;
     list.forEach((spec, i) => {
-      const button = view.actions.children[i];
+      const button = view.buttons[i];
       button.classList.toggle('is-off', Boolean(spec.disabled));
       button.setAttribute('aria-disabled', String(Boolean(spec.disabled)));
       if (spec.pressed !== undefined) button.setAttribute('aria-pressed', String(spec.pressed));
@@ -154,23 +170,34 @@
   }
 
   function actionButton(view, spec) {
-    const button = element('button', `btn${spec.primary ? ' primary' : ''}${spec.drag ? ' draggable' : ''}`);
+    const button = element('button', `btn${spec.primary ? ' primary' : ''}${spec.drag ? ' draggable' : ''}${spec.row === 'shop' ? ' tool' : ''}`);
     button.type = 'button';
     if (spec.title) button.title = spec.title;
-    if (spec.icon) button.append(A.icon(spec.icon, 24));
+    if (spec.icon) button.append(A.icon(spec.icon, 32));
     button.append(element('span', '', spec.label));
-    button.addEventListener('click', () => view.play.button(spec.id));
-    if (spec.drag) button.addEventListener('pointerdown', () => dragTool(view, spec.id));
+    if (spec.price !== undefined) {
+      const price = element('span', 'price');
+      price.append(A.icon('coin', 13), String(spec.price));
+      button.append(price);
+    }
+    button.addEventListener('click', e => {
+      view.play.button(spec.id);
+      // After a mouse or touch press, give the keys back to the game.
+      if (e.detail) view.canvas.focus({ preventScroll: true });
+    });
+    if (spec.drag) button.addEventListener('pointerdown', e => dragTool(view, spec.id, e));
     return button;
   }
 
   // Drag a tool from its button onto the playing field.
-  function dragTool(view, id) {
-    view.play.button(id);
+  // A short press is left to the click handler.
+  function dragTool(view, id, from) {
     let moved = false;
     const move = e => {
-      const p = view.point(e);
+      if (!moved && Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) < 8) return;
+      if (!moved) view.play.button(`drag:${id}`);
       moved = true;
+      const p = view.point(e);
       view.play.hover(p.inside ? p.x : null, p.inside ? p.y : null);
     };
     const end = e => {
