@@ -37,18 +37,17 @@
     const line = el('p', { className: 'guard-line', textContent: 'Last scan: before rounds.' });
     const found = el('ul', { className: 'guard-found' });
     const scan = el('button', { type: 'button', className: 'btn primary', textContent: 'Scan computer' });
-    const germs = el('button', { type: 'button', className: 'btn', textContent: 'Fight germs yourself', hidden: true });
-    box.append(el('div', { className: 'guard' }, status, scan, bar, line, found, germs));
+    const cheer = el('p', { className: 'guard-line guard-cheer', textContent: 'All done. Have a great night!', hidden: true });
+    box.append(el('div', { className: 'guard' }, status, scan, bar, line, found, cheer));
 
     let elapsed = null;
 
     scan.addEventListener('click', () => {
       elapsed = 0;
       found.replaceChildren();
-      germs.hidden = true;
+      cheer.hidden = true;
       scan.disabled = true;
     });
-    germs.addEventListener('click', () => env.open('defense'));
 
     return {
       pause() {},
@@ -61,7 +60,7 @@
         if (elapsed < SECONDS) return;
         elapsed = null;
         scan.disabled = false;
-        germs.hidden = false;
+        cheer.hidden = false;
         line.textContent = `Scan finished. ${THREATS.length} threats found.`;
         found.replaceChildren(...THREATS.map(([name, action]) => el('li', {}, el('strong', { textContent: name }), ` ${action}`)));
         A.sfx('error');

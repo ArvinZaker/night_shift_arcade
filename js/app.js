@@ -6,8 +6,9 @@
   const A = window.Arcade;
   const SCORES = 'night_shift_arcade_v2';
   const GAMES = ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'];
-  const ORDER = ['computer', ...GAMES, 'control'];
+  const ORDER = ['computer', 'browser', ...GAMES, 'control'];
   const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
+  const WIFI = 'eduroam';
   const find = id => A.games[id] || A.apps[id];
   // Phones and short screens: windows fill the screen and cannot be moved.
   const compact = () => Boolean(window.matchMedia && window.matchMedia('(max-width: 699px), (max-height: 520px)').matches);
@@ -484,7 +485,23 @@
     startButton.setAttribute('aria-expanded', 'false');
     volume.hidden = true;
     speaker.setAttribute('aria-expanded', 'false');
+    wifiPanel.hidden = true;
+    wifiButton.setAttribute('aria-expanded', 'false');
   }
+
+  // Wi-Fi: a list of networks. It only shows status. No password is asked for here.
+  const wifiButton = $('#wifi');
+  const wifiPanel = $('#wifi-panel');
+  wifiButton.append(A.icon('wifi', 18));
+  wifiButton.addEventListener('click', () => {
+    const show = wifiPanel.hidden;
+    closePopups();
+    wifiPanel.hidden = !show;
+    wifiButton.setAttribute('aria-expanded', String(show));
+  });
+  $('#wifi-eduroam').textContent = WIFI;
+  $('#wifi-help').addEventListener('click', () => root.open('https://www.eduroam.org/', '_blank', 'noopener'));
+  $('#wifi-browser').addEventListener('click', () => open('browser'));
 
   function toggle(popup, opener) {
     const show = popup.hidden;
@@ -496,7 +513,7 @@
   startButton.addEventListener('click', () => toggle(startMenu, startButton));
   speaker.addEventListener('click', () => toggle(volume, speaker));
   document.addEventListener('pointerdown', e => {
-    if (!e.target.closest('#start-menu, #start, #volume, #sound')) closePopups();
+    if (!e.target.closest('#start-menu, #start, #volume, #sound, #wifi, #wifi-panel')) closePopups();
   });
 
   function showSound() {

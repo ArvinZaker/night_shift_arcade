@@ -34,6 +34,15 @@
     ]
   };
 
+  // An icon-only toolbar button with a name for screen readers and a tooltip.
+  function icons(name, label, onClick) {
+    const b = el('button', { type: 'button', className: 'btn icon-only', title: label });
+    b.setAttribute('aria-label', label);
+    b.append(A.icon(name, 22));
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
   function view(box, env) {
     const drive = A.drive;
     const address = el('div', { className: 'address' });
@@ -152,7 +161,17 @@
       tools.replaceChildren(button('Save', save), button('Back', goUp), button('Download', async () => {
         await save();
         download({ ...node, data: area.value });
-      }));
+      }), button('Rename', act(async () => {
+        const name = root.prompt('New name', node.name);
+        if (!name) return;
+        await save();
+        await drive.rename(node.id, name);
+        editor = null;
+      })), button('Delete', act(async () => {
+        if (!root.confirm(`Delete "${node.name}"? This cannot be undone.`)) return;
+        editor = null;
+        await drive.remove(node.id);
+      })));
       main.replaceChildren(area);
       address.textContent = `${await addressText(node.parent)}\\${node.name}`.replace('\\\\', '\\');
       say('Notepad');
@@ -162,9 +181,10 @@
     function item(label, icon, note, onSelect, onOpen) {
       const b = el('button', { type: 'button', className: 'file' }, A.icon(icon, 36), el('span', { textContent: label }));
       if (note) b.append(el('small', { textContent: note }));
-      // Click selects; a second click, double click or Enter opens.
+      // Notes open with one click. Other files and folders: click selects, a second click opens.
+      const opensAtOnce = icon === 'textfile';
       b.addEventListener('click', e => {
-        if (b.getAttribute('aria-pressed') === 'true' || e.detail === 0) onOpen();
+        if (opensAtOnce || b.getAttribute('aria-pressed') === 'true' || e.detail === 0) onOpen();
         else {
           main.querySelectorAll('.file').forEach(f => f.setAttribute('aria-pressed', 'false'));
           b.setAttribute('aria-pressed', 'true');
@@ -176,14 +196,14 @@
     }
 
     function folderTools() {
-      const list = [button('Up', goUp)];
-      if (!here) return list.slice(0, 0);
+      if (!here) return [];
+      const list = [icons('up', 'Up one level', goUp)];
       list.push(
-        button('New folder', act(async () => {
+        icons('newfolder', 'New folder', act(async () => {
           const name = root.prompt('Folder name', 'New folder');
           if (name) await drive.add({ parent: here, name, type: 'folder' });
         })),
-        button('New note', async () => {
+        icons('newnote', 'New note', async () => {
           const name = root.prompt('File name', 'New note.txt');
           if (!name) return;
           try {
@@ -193,7 +213,7 @@
             fail(error);
           }
         }),
-        button('Add from device', () => picker.click())
+        icons('paperclip', 'Add files from this device', () => picker.click())
       );
       if (selected) {
         const node = selected;

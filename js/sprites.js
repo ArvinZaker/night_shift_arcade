@@ -190,7 +190,7 @@
   const FILES = {
     computer: 'computer', folder: 'folder', disk: 'drive', textfile: 'text', picture: 'image',
     panel: 'settings', display: 'display', speaker: 'sound', soundOn: 'sound', soundOff: 'muted',
-    info: 'info', shield: 'shield', pagers: 'pagers', ecg: 'ecg', dash: 'dash', germ: 'germ', mines: 'mines'
+    info: 'info', shield: 'shield', up: 'up', newfolder: 'newfolder', newnote: 'newnote', paperclip: 'paperclip', wifi: 'wifi', browser: 'browser', pagers: 'pagers', ecg: 'ecg', dash: 'dash', germ: 'germ', mines: 'mines'
   };
 
   // A small element for buttons and menus.

@@ -485,6 +485,22 @@ select { font: inherit; padding: 2px 4px; color: var(--text); background: var(--
 .balloon { position: fixed; right: 4px; bottom: calc(46px + var(--bezel)); z-index: 1001; width: 240px; padding: 10px 12px; text-align: left; font-size: 12px; color: #111; background: #ffffe1; border: 1px solid #333; border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .balloon strong { display: block; }
 
+/* Icon-only toolbar buttons */
+.btn.icon-only { min-width: 36px; min-height: 34px; padding: 4px 6px; justify-content: center; }
+
+/* Browser */
+.browser { display: grid; gap: 10px; padding: 12px; align-content: start; min-height: 200px; }
+.browser-bar { flex-wrap: nowrap; }
+.browser-bar input { flex: 1; min-width: 0; font: 13px "JetBrains Mono", monospace; padding: 6px 8px; color: var(--text); background: var(--inset); border: 1px solid var(--line); }
+
+/* Wi-Fi popup */
+.wifi-panel { position: fixed; right: 92px; bottom: calc(42px + var(--bezel)); z-index: 1001; width: 260px; display: grid; gap: 8px; padding: 0 0 10px; background: var(--face); border: 2px solid var(--frame); border-radius: 6px 6px 0 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 12px; }
+.wifi-list { list-style: none; margin: 0; padding: 0 10px; }
+.wifi-list li { display: grid; gap: 2px; padding: 6px 0; }
+.wifi-list strong { color: var(--text); }
+.wifi-list span { color: var(--muted); }
+.wifi-panel .btn { justify-self: start; margin: 0 10px; }
+
 /* Maximize button and resize corner */
 .tb-max[aria-pressed="true"] { filter: brightness(1.25); }
 .grip {
