@@ -26,6 +26,14 @@
   const isSound = node => node.type === 'file' && node.mime.startsWith('audio/');
   const iconFor = node => (node.type === 'folder' ? 'folder' : isPicture(node) ? 'picture' : 'textfile');
 
+  // Files placed in a folder the first time it is made.
+  const STARTERS = {
+    'Call Room': [
+      ['Pager survival tips.txt', '1. Charge it.\n2. Never say the word quiet.\n3. Eat before it knows you are eating.\n'],
+      ['Coffee log.txt', '23:10 first cup\n01:45 second cup\n03:30 regret\n05:00 third cup anyway\n']
+    ]
+  };
+
   function view(box, env) {
     const drive = A.drive;
     const address = el('div', { className: 'address' });
@@ -252,8 +260,30 @@
     const onHide = () => { if (document.hidden) save(); };
     document.addEventListener('visibilitychange', onHide);
 
-    show();
+    // Opens a folder on C:, making it first if needed. Used by the desktop folders.
+    async function goTo(name) {
+      try {
+        await save();
+        await drive.start();
+        let folder = (await drive.list('C:')).find(n => n.type === 'folder' && n.name === name);
+        if (!folder) {
+          folder = await drive.add({ parent: 'C:', name, type: 'folder' });
+          for (const [file, text] of STARTERS[name] || []) {
+            await drive.add({ parent: folder.id, name: file, mime: 'text/plain', data: text });
+          }
+        }
+        here = folder.id;
+        selected = null;
+        await show();
+      } catch (error) {
+        fail(error);
+      }
+    }
+
+    if (env.page) goTo(env.page);
+    else show();
     return {
+      show: goTo,
       pause: save,
       update() {},
       destroy() {

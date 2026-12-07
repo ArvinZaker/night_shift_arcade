@@ -8,37 +8,43 @@
   <meta name="theme-color" content="#0a56c9">
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg?v=2">
   <link rel="apple-touch-icon" href="assets/logo-180.png?v=2">
-  <link rel="stylesheet" href="css/style.css?v=11">
-  <script src="js/sound.js?v=11" defer></script>
-  <script src="js/kit.js?v=11" defer></script>
-  <script src="js/sprites.js?v=11" defer></script>
-  <script src="js/drive.js?v=11" defer></script>
-  <script src="js/settings.js?v=11" defer></script>
-  <script src="js/games/pagers.js?v=11" defer></script>
-  <script src="js/games/ecg.js?v=11" defer></script>
-  <script src="js/games/dash.js?v=11" defer></script>
-  <script src="js/games/defense.js?v=11" defer></script>
-  <script src="js/games/minesweeper.js?v=11" defer></script>
-  <script src="js/apps/computer.js?v=11" defer></script>
-  <script src="js/apps/control.js?v=11" defer></script>
-  <script src="js/app.js?v=11" defer></script>
+  <link rel="stylesheet" href="css/style.css?v=12">
+  <script src="js/sound.js?v=12" defer></script>
+  <script src="js/kit.js?v=12" defer></script>
+  <script src="js/sprites.js?v=12" defer></script>
+  <script src="js/crt.js?v=12" defer></script>
+  <script src="js/drive.js?v=12" defer></script>
+  <script src="js/settings.js?v=12" defer></script>
+  <script src="js/games/pagers.js?v=12" defer></script>
+  <script src="js/games/ecg.js?v=12" defer></script>
+  <script src="js/games/dash.js?v=12" defer></script>
+  <script src="js/games/defense.js?v=12" defer></script>
+  <script src="js/games/minesweeper.js?v=12" defer></script>
+  <script src="js/apps/computer.js?v=12" defer></script>
+  <script src="js/apps/control.js?v=12" defer></script>
+  <script src="js/apps/guard.js?v=12" defer></script>
+  <script src="js/app.js?v=12" defer></script>
 </head>
 <body>
   <main id="desktop" class="desktop">
-    <h1 class="wallmark"><img src="assets/logo.svg?v=2" alt="" width="40" height="40">Night Shift Arcade</h1>
+    <h1 class="wallmark"><img src="assets/logo.svg?v=2" alt="" width="40" height="40"><span>Night Shift Arcade<small>Made by Arvin</small></span></h1>
     <nav id="icons" class="icons" aria-label="Games"></nav>
   </main>
 
   <div class="crt-screen" aria-hidden="true"></div>
+  <div class="crt-frame" aria-hidden="true"><span>NightView 17</span></div>
 
   <footer class="taskbar">
     <button type="button" id="start" class="start" aria-expanded="false" aria-controls="start-menu">start</button>
     <div id="tabs" class="tabs" aria-label="Open games"></div>
     <div class="tray">
+      <button type="button" id="guard" class="tray-btn" aria-label="NightGuard Antivirus" title="NightGuard Antivirus"></button>
       <button type="button" id="sound" class="tray-btn" aria-label="Volume" title="Volume" aria-expanded="false" aria-controls="volume"></button>
       <time id="clock"></time>
     </div>
   </footer>
+
+  <button type="button" id="balloon" class="balloon" hidden><strong>NightGuard</strong>Virus database updated. You are protected against everything except your pager.</button>
 
   <div id="volume" class="volume" hidden>
     <label for="volume-level">Volume</label>

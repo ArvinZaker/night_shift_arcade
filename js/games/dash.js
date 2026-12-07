@@ -108,7 +108,7 @@
   A.games.dash = {
     id: 'dash',
     title: 'Night Hallway Dash',
-    icon: 'runnerA',
+    icon: 'dash',
     hint: 'Up and down arrows, or tap a lane. Space for a burst of speed.',
     intro: ['Slip between the carts', 'Coffee gives you a boost'],
     create,

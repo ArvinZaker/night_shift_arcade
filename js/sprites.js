@@ -83,46 +83,6 @@
       '..kwggggwk..', '..kwgwwgwk..', '..kwwwwwwk..', '..kgggwggk..',
       '..kggwwwgk..', '..kgggwggk..', '..kwwwwwwk..', '...kkkkkk...'
     ],
-    computer: [
-      '.kkkkkkkkkk.', '.kssssssssk.', '.ksbbbbbbsk.', '.ksbccbbbsk.',
-      '.ksbcbbbbsk.', '.ksbbbbbbsk.', '.kssssssssk.', '.kkkkkkkkkk.',
-      '....kddk....', '.kkkkkkkkkk.', '.kswswswssk.', '.kkkkkkkkkk.'
-    ],
-    folder: [
-      '............', '.kkkk.......', 'kyyyyk......', 'kyyyyykkkkk.',
-      'kyyyyyyyyyyk', 'kooooooooook', 'kyyyyyyyyyyk', 'kyyyyyyyyyyk',
-      'kyyyyyyyyyyk', 'kyyyyyyyyyyk', 'kkkkkkkkkkkk', '............'
-    ],
-    disk: [
-      '............', '............', '.kkkkkkkkkk.', 'kssssssssssk',
-      'kswwwwwwwwsk', 'kssssssssssk', 'kddddddddddk', 'kdkkkkkddgdk',
-      'kddddddddddk', '.kkkkkkkkkk.', '............', '............'
-    ],
-    textfile: [
-      '..kkkkkk....', '..kwwwwkk...', '..kwwwwkwk..', '..kwwwwkkkk.',
-      '..kwddddwwk.', '..kwwwwwwwk.', '..kwdddddwk.', '..kwwwwwwwk.',
-      '..kwdddwwwk.', '..kwwwwwwwk.', '..kkkkkkkkk.', '............'
-    ],
-    picture: [
-      '............', 'kkkkkkkkkkkk', 'kwwwwwwwwwwk', 'kwccccccyywk',
-      'kwccccccyywk', 'kwcccgcccccw', 'kwccgggccccw', 'kwcgggggcgcw',
-      'kwGGGGGGGGGw', 'kwwwwwwwwwwk', 'kkkkkkkkkkkk', '............'
-    ],
-    panel: [
-      'kkkkkkkkkkkk', 'kbbbbbbbbbbk', 'kkkkkkkkkkkk', 'kwwwwwwwwwwk',
-      'kwdrdwwdddwk', 'kwdrdwwwwwwk', 'kwwwwwwwwwwk', 'kwdddwwdgdwk',
-      'kwwwwwwdgdwk', 'kwwwwwwwwwwk', 'kkkkkkkkkkkk', '............'
-    ],
-    speaker: [
-      '............', '.....kk.....', '....ksk..k..', '.kkksskk..k.',
-      '.kddsskk.k.k', '.kddsskk.k.k', '.kddsskk.k.k', '.kddsskk.k.k',
-      '.kkksskk..k.', '....ksk..k..', '.....kk.....', '............'
-    ],
-    info: [
-      '....kkkk....', '..kkbbbbkk..', '.kbbbwwbbbk.', '.kbbbwwbbbk.',
-      'kbbbbbbbbbbk', 'kbbbwwwbbbbk', 'kbbbbwwbbbbk', 'kbbbbwwbbbbk',
-      '.kbbbwwbbbk.', '.kbbwwwwbbk.', '..kkbbbbkk..', '....kkkk....'
-    ],
     door: [
       'kkkkkkkkkkkk', 'kbbbbbkbbbbk', 'kbcccbkbcccb', 'kbcccbkbcccb',
       'kbbbbbkbbbbk', 'kbbwwbkbbbbk', 'kbwrrwkbbbbk', 'kbbwwbkbbbbk',
@@ -182,26 +142,6 @@
       '....kkkk....', '..kkyyyykk..', '.kyyyyyyyyk.', 'kkkkkkkkkkkk',
       'kykkkyykkkyk', 'kykkkyykkkyk', 'kyyyyyyyyyyk', 'kyykyyyykyyk',
       '.kyykkkkyyk.', '.kyyyyyyyyk.', '..kkyyyykk..', '....kkkk....'
-    ],
-    soundOn: [
-      '............', '.....w......', '....ww...w..', '..wwww.w..w.',
-      '.wwwww..w.w.', '.wwwww..w.w.', '.wwwww..w.w.', '.wwwww..w.w.',
-      '..wwww.w..w.', '....ww...w..', '.....w......', '............'
-    ],
-    soundOff: [
-      '............', '.....w......', '....ww......', '..wwww......',
-      '.wwwww.r..r.', '.wwwww..rr..', '.wwwww..rr..', '.wwwww.r..r.',
-      '..wwww......', '....ww......', '.....w......', '............'
-    ],
-    sun: [
-      '.....yy.....', '.y...yy...y.', '..y......y..', '....yyyy....',
-      '...yyyyyy...', 'yy.yyyyyy.yy', 'yy.yyyyyy.yy', '...yyyyyy...',
-      '....yyyy....', '..y......y..', '.y...yy...y.', '.....yy.....'
-    ],
-    moon: [
-      '............', '....www.....', '..www.......', '.www........',
-      '.www........', 'wwww........', 'wwww........', '.wwww.......',
-      '.wwwww...ww.', '..wwwwwwww..', '....wwww....', '............'
     ]
   };
 
@@ -245,8 +185,25 @@
     ctx.restore();
   };
 
-  // A small canvas element for buttons and menus.
+  // Desktop icons are image files in assets/icons; the name here is the key used
+  // in the code. Anything else is drawn from the pixel art above.
+  const FILES = {
+    computer: 'computer', folder: 'folder', disk: 'drive', textfile: 'text', picture: 'image',
+    panel: 'settings', display: 'display', speaker: 'sound', soundOn: 'sound', soundOff: 'muted',
+    info: 'info', shield: 'shield', pagers: 'pagers', ecg: 'ecg', dash: 'dash', germ: 'germ', mines: 'mines'
+  };
+
+  // A small element for buttons and menus.
   A.icon = (name, size = 24) => {
+    if (FILES[name]) {
+      const img = document.createElement('img');
+      img.src = `assets/icons/${FILES[name]}.svg`;
+      img.alt = '';
+      img.width = img.height = size;
+      img.className = 'ico';
+      img.draggable = false;
+      return img;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 48;
     canvas.style.width = canvas.style.height = `${size}px`;

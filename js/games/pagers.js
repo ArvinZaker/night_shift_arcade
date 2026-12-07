@@ -140,7 +140,7 @@
   A.games.pagers = {
     id: 'pagers',
     title: 'Pager Rush',
-    icon: 'pager',
+    icon: 'pagers',
     hint: 'Tap a ward, or press 1 to 4. Answer only when the page is in the lit zone.',
     intro: ['Answer pages in the lit zone', 'Wrong calls jam your pager'],
     create,

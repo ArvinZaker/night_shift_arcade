@@ -3,7 +3,7 @@
   'use strict';
 
   const A = root.Arcade = root.Arcade || { games: {} };
-  const KEY = 'night_shift_arcade_settings';
+  const KEY = 'night_shift_arcade_settings_2';
 
   const WALLPAPERS = { hills: 'Hills', night: 'Night sky', ward: 'Ward tiles', sunset: 'Sunrise', plain: 'Plain colour', custom: 'My picture' };
   const FITS = { cover: 'Fill', contain: 'Fit', stretch: 'Stretch', center: 'Center', tile: 'Tile' };
@@ -11,10 +11,13 @@
 
   let settings = { ...DEFAULTS };
   try {
-    // The theme used to be stored on its own.
-    const old = localStorage.getItem('night_shift_arcade_theme');
-    if (old) settings.theme = old;
-    Object.assign(settings, JSON.parse(localStorage.getItem(KEY)) || {});
+    let saved = JSON.parse(localStorage.getItem(KEY));
+    if (!saved) {
+      // Keep earlier choices, except the theme: the first version defaulted to dark.
+      saved = JSON.parse(localStorage.getItem('night_shift_arcade_settings')) || {};
+      delete saved.theme;
+    }
+    Object.assign(settings, saved);
   } catch {}
 
   let pictureUrl = null;
@@ -37,6 +40,7 @@
     html.style.setProperty('--wall-colour', settings.colour);
     html.classList.toggle('crt', settings.crt);
     html.style.setProperty('--crt', String(settings.crtStrength / 100));
+    if (settings.crt && A.crt) await A.crt.load();
 
     // Size and position only apply to the visitor's own picture; the built-in
     // wallpapers keep what the stylesheet gives them.

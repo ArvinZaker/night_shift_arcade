@@ -91,22 +91,60 @@ body {
 :root[data-wallpaper="plain"] body,
 :root[data-wallpaper="custom"] body { background-color: var(--wall-colour); background-image: none; background-attachment: fixed; }
 
-/* Old CRT monitor: scanlines, colour fringe, darker corners and a faint flicker */
+/* CRT monitor: a frame around the whole screen, curved glass corners, shade
+   toward the edges and faint steady scanlines. Games also get the real shader. */
+:root { --bezel: 0px; }
+:root.crt { --bezel: clamp(12px, 3vmin, 30px); }
+
+.crt-screen, .crt-frame { position: fixed; display: none; pointer-events: none; }
+:root.crt .crt-screen, :root.crt .crt-frame { display: block; }
+
 .crt-screen {
-  position: fixed;
-  inset: 0;
+  inset: var(--bezel);
   z-index: 3000;
-  display: none;
-  pointer-events: none;
-  opacity: var(--crt, 0.5);
+  border-radius: 3.5% / 4.5%;
   background:
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.5) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, rgba(255, 0, 60, 0.09) 0 1px, rgba(0, 255, 120, 0.06) 1px 2px, rgba(40, 90, 255, 0.09) 2px 3px),
-    radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.75) 100%);
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, calc(var(--crt) * 0.22)) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse 55% 45% at 32% 22%, rgba(255, 255, 255, calc(var(--crt) * 0.09)), transparent 70%);
+  box-shadow: inset 0 0 calc(var(--bezel) * 3) rgba(0, 0, 0, calc(0.25 + var(--crt) * 0.45));
 }
-:root.crt .crt-screen { display: block; animation: crt-flicker 0.12s steps(2) infinite; }
-@keyframes crt-flicker { 50% { filter: brightness(1.6); opacity: calc(var(--crt, 0.5) * 0.92); } }
-@media (prefers-reduced-motion: reduce) { :root.crt .crt-screen { animation: none; } }
+
+/* The frame is a rounded window cut out of a beige case. */
+.crt-frame {
+  inset: var(--bezel);
+  z-index: 3001;
+  border-radius: 3.5% / 4.5%;
+  box-shadow:
+    0 0 0 2px #17171a,
+    0 0 0 6px #3a3833,
+    0 0 0 200vmax #cfc8b4;
+}
+.crt-frame span {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--bezel) * -1);
+  height: var(--bezel);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 max(9px, calc(var(--bezel) * 0.4)) Tahoma, sans-serif;
+  letter-spacing: 0.14em;
+  color: #6a6353;
+  white-space: nowrap;
+}
+.crt-frame span::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3ddc6a; box-shadow: 0 0 6px #3ddc6a; }
+
+/* Keep the taskbar and popups inside the frame. */
+:root.crt .taskbar { left: var(--bezel); right: var(--bezel); bottom: var(--bezel); }
+:root.crt .start-menu { left: var(--bezel); }
+:root.crt .volume, :root.crt .balloon { right: calc(var(--bezel) + 4px); }
+:root.crt .desktop { padding: calc(var(--bezel) + 12px) calc(var(--bezel) + 12px) calc(var(--bezel) + 52px); }
+
+/* The game picture through the shader */
+.body { position: relative; }
+.body.has-tube > canvas:not(.tube) { opacity: 0; }
+.body canvas.tube { position: absolute; left: 50%; top: 3px; transform: translateX(-50%); pointer-events: none; border-radius: 3% / 4%; }
 
 h1, h2, p { margin: 0; }
 
@@ -123,9 +161,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .wallmark {
   position: fixed;
-  right: 16px;
-  bottom: 52px;
+  right: calc(var(--bezel) + 16px);
+  bottom: calc(var(--bezel) + 52px);
   z-index: -1;
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -163,12 +202,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Windows */
 .window {
   /* Largest 4:3 screen that fits above the taskbar with the window's own bars. */
-  --screen: max(280px, min(640px, calc(100vw - 20px), calc((100dvh - 220px) * 4 / 3)));
+  --screen: max(280px, min(640px, calc(100vw - 20px - var(--bezel) * 2), calc((100dvh - 220px - var(--bezel) * 2) * 4 / 3)));
   position: fixed;
-  left: max(4px, calc(50% - var(--screen) / 2 + var(--step, 0) * 18px - 6px));
-  top: calc(8px + var(--step, 0) * 8px);
+  left: max(calc(var(--bezel) + 4px), calc(50% - var(--screen) / 2 + var(--step, 0) * 18px - 6px));
+  top: calc(var(--bezel) + 8px + var(--step, 0) * 8px);
   width: calc(var(--screen) + 12px);
-  max-height: calc(100dvh - 50px);
+  max-height: calc(100dvh - 50px - var(--bezel) * 2);
   display: flex;
   flex-direction: column;
   overflow: auto;
@@ -274,7 +313,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn.is-off { opacity: 0.5; }
 .btn.draggable { cursor: grab; touch-action: none; user-select: none; }
 
-.window-defense { --screen: max(280px, min(640px, calc(100vw - 20px), calc((100dvh - 330px) * 4 / 3))); }
+.window-defense { --screen: max(280px, min(640px, calc(100vw - 20px - var(--bezel) * 2), calc((100dvh - 330px - var(--bezel) * 2) * 4 / 3))); }
 
 .hint { padding: 5px 10px 7px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
 
@@ -366,7 +405,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .start-menu {
   position: fixed;
   left: 0;
-  bottom: 40px;
+  bottom: calc(40px + var(--bezel));
   z-index: 1001;
   width: 230px;
   background: var(--face);
@@ -381,7 +420,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .start-credit { padding: 6px 10px 8px; font-size: 11px; color: var(--muted); }
 
 /* Apps: My Computer and Control Panel */
-.window-app { --screen: max(280px, min(620px, calc(100vw - 20px))); }
+.window-app { --screen: max(280px, min(620px, calc(100vw - 20px - var(--bezel) * 2))); }
 .window-app .body { display: block; padding: 0; }
 
 .explorer, .panel { display: flex; flex-direction: column; height: min(420px, calc(100dvh - 140px)); }
@@ -415,18 +454,46 @@ select { font: inherit; padding: 2px 4px; color: var(--text); background: var(--
 .event .btn { min-height: 26px; padding: 2px 8px; }
 
 /* Volume popup above the tray */
-.volume { position: fixed; right: 4px; bottom: 42px; z-index: 1001; display: grid; justify-items: center; gap: 8px; width: 170px; padding: 10px; background: var(--face); border: 2px solid var(--frame); border-radius: 6px 6px 0 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 12px; }
+.volume { position: fixed; right: 4px; bottom: calc(42px + var(--bezel)); z-index: 1001; display: grid; justify-items: center; gap: 8px; width: 170px; padding: 10px; background: var(--face); border: 2px solid var(--frame); border-radius: 6px 6px 0 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font-size: 12px; }
 .volume input[type="range"] { width: 100%; }
+
+/* Desktop icons: large, with a shadow so they stand out on any wallpaper */
+.shortcut { position: relative; }
+.shortcut .ico { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.shortcut span { font-weight: 700; line-height: 1.25; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.shortcut.is-link::after {
+  content: "";
+  position: absolute;
+  top: 38px;
+  left: calc(50% - 25px);
+  width: 16px;
+  height: 16px;
+  background: url("../assets/icons/shortcut.svg") center / contain;
+}
+.ico { flex: none; }
+.wallmark small { display: block; font-size: 12px; font-weight: 400; text-align: right; opacity: 0.9; }
+
+/* Antivirus window and its tray balloon */
+.guard { display: grid; gap: 10px; justify-items: start; padding: 14px; min-height: 300px; align-content: start; }
+.guard-status { display: flex; align-items: center; gap: 12px; }
+.guard-status div { display: grid; }
+.guard-status strong { font-size: 18px; color: #157a35; }
+:root[data-theme="dark"] .guard-status strong { color: #6fe08a; }
+.guard progress { width: 100%; }
+.guard-line { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.guard-found { margin: 0; padding-left: 18px; font-size: 13px; }
+.balloon { position: fixed; right: 4px; bottom: calc(46px + var(--bezel)); z-index: 1001; width: 240px; padding: 10px 12px; text-align: left; font-size: 12px; color: #111; background: #ffffe1; border: 1px solid #333; border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+.balloon strong { display: block; }
 
 @media (max-width: 699px) {
   .window {
-    --screen: calc(100vw - 10px);
-    left: 2px;
-    top: 4px;
-    width: calc(100vw - 4px);
+    --screen: calc(100vw - 10px - var(--bezel) * 2);
+    left: calc(var(--bezel) + 2px);
+    top: calc(var(--bezel) + 4px);
+    width: calc(100vw - 4px - var(--bezel) * 2);
     border-width: 2px;
   }
-  .window-defense, .window-app { --screen: calc(100vw - 10px); }
+  .window-defense, .window-app { --screen: calc(100vw - 10px - var(--bezel) * 2); }
   .shop { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .titlebar { cursor: default; }
   .body { padding: 2px; }

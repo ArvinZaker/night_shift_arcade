@@ -7,6 +7,7 @@
   const SCORES = 'night_shift_arcade_v2';
   const GAMES = ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'];
   const ORDER = ['computer', ...GAMES, 'control'];
+  const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
   const find = id => A.games[id] || A.apps[id];
   const BEST_LABEL = { pagers: 'Best', ecg: 'Best', dash: 'Best', defense: 'Best wave', minesweeper: 'Wins' };
 
@@ -93,6 +94,7 @@
         page,
         settings: A.settings,
         resetScores,
+        open,
         win: () => { scores[game.id] = (scores[game.id] || 0) + 1; save(); }
       });
     } else {
@@ -128,8 +130,12 @@
 
     const point = e => {
       const box = canvas.getBoundingClientRect();
-      const x = ((e.clientX - box.left) / box.width) * A.W;
-      const y = ((e.clientY - box.top) / box.height) * A.H;
+      let u = (e.clientX - box.left) / box.width;
+      let v = (e.clientY - box.top) / box.height;
+      // On the curved tube, find where this spot is in the flat picture.
+      if (view.tube) [u, v] = A.crt.warp(u, v, A.settings.get().crtStrength);
+      const x = u * A.W;
+      const y = v * A.H;
       return { x, y, inside: x >= 0 && x <= A.W && y >= 0 && y <= A.H };
     };
     view.point = point;
@@ -227,6 +233,7 @@
       const box = view.el.getBoundingClientRect();
       const dx = e.clientX - box.left;
       const dy = e.clientY - box.top;
+      view.el.style.maxHeight = `${box.height}px`;
       const move = m => {
         view.el.classList.add('is-moved');
         view.el.style.left = `${Math.max(0, Math.min(window.innerWidth - 80, m.clientX - dx))}px`;
@@ -291,10 +298,33 @@
   function close(view) {
     minimize(view);
     if (view.play.destroy) view.play.destroy();
+    if (view.tube) removeTube(view);
     A.sfx('close');
     view.el.remove();
     view.tab.remove();
     windows.delete(view.game.id);
+  }
+
+  // Puts the CRT shader over a game while the setting is on. The flat canvas
+  // stays underneath, invisible, and still receives taps.
+  function tube(view) {
+    const { crt, crtStrength } = A.settings.get();
+    if (crt && !view.tube && !view.noTube) {
+      view.tube = A.crt.screen();
+      if (view.tube) {
+        view.body.append(view.tube.canvas);
+        view.body.classList.add('has-tube');
+      }
+    } else if (!crt && view.tube) {
+      removeTube(view);
+    }
+    if (view.tube) view.tube.draw(view.canvas, crtStrength);
+  }
+
+  function removeTube(view) {
+    view.tube.destroy();
+    view.tube = null;
+    view.body.classList.remove('has-tube');
   }
 
   // ---- Main loop ----
@@ -310,6 +340,7 @@
       }
       view.ctx.setTransform(wanted, 0, 0, wanted, 0, 0);
       view.play.draw(view.ctx);
+      tube(view);
       actions(view);
     }
     const state = view.play.state;
@@ -402,11 +433,39 @@
     setTimeout(tick, 15000);
   }
 
+  function folder(name) {
+    const button = element('button', 'shortcut');
+    button.type = 'button';
+    button.append(A.icon('folder', 48), element('span', '', name));
+    button.addEventListener('click', () => open('computer', name));
+    return button;
+  }
+
   for (const id of ORDER) {
     const item = find(id);
-    $('#icons').append(launcher(item, 'shortcut', 48));
-    $('#start-games').append(launcher(item, 'start-item', 22));
+    const icon = launcher(item, GAMES.includes(id) ? 'shortcut is-link' : 'shortcut', 48);
+    $('#icons').append(icon);
+    // The folders sit right after My Computer.
+    if (id === 'computer') $('#icons').append(...FOLDERS.map(folder));
+    $('#start-games').append(launcher(item, 'start-item', 24));
   }
+
+  // The antivirus in the tray, with one reassuring balloon per visit.
+  const guard = $('#guard');
+  const balloon = $('#balloon');
+  guard.append(A.icon('shield', 18));
+  guard.addEventListener('click', () => {
+    balloon.hidden = true;
+    open('guard');
+  });
+  balloon.addEventListener('click', () => {
+    balloon.hidden = true;
+  });
+  setTimeout(() => {
+    balloon.hidden = false;
+    setTimeout(() => { balloon.hidden = true; }, 8000);
+  }, 25000);
+
   A.settings.apply();
   showSound();
   tick();

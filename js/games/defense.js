@@ -590,7 +590,7 @@
   A.games.defense = {
     id: 'defense',
     title: 'Germ Defense',
-    icon: 'coccus',
+    icon: 'germ',
     hint: 'Drag or tap a tool onto the floor. Esc or right click lets go. Keys: 1 to 7, space, U, F.',
     intro: [],
     autoStart: true,

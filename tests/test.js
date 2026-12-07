@@ -5,6 +5,7 @@ const assert = require('node:assert');
 require('../js/kit.js');
 require('../js/sprites.js');
 require('../js/drive.js');
+require('../js/crt.js');
 ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'].forEach(name => require(`../js/games/${name}.js`));
 
 const A = globalThis.Arcade;
@@ -265,6 +266,14 @@ const checks = {
     await drive.remove(folder.id);
     assert.strictEqual(await drive.get(first.id), null);
     await assert.rejects(drive.add({ parent: 'C:', name: 'big', data: { size: 30 * 1024 * 1024 } }), /25 MB/);
+  },
+
+  'crt: taps follow the curved glass'() {
+    assert.deepStrictEqual(A.crt.warp(0.5, 0.5, 100), [0.5, 0.5]);
+    const [u, v] = A.crt.warp(0.9, 0.9, 100);
+    assert.ok(u > 0.9 && u < 0.95 && v > 0.9 && v < 0.95, `${u} ${v}`);
+    const [left] = A.crt.warp(0.1, 0.5, 100);
+    assert.ok(Math.abs(left - 0.1) < 1e-9, 'the middle row is not bent sideways');
   },
 
   'sweeper: first click is safe and a full clear wins'() {

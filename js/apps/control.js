@@ -116,7 +116,9 @@
       ]), el('p', { className: 'note', textContent: 'Not affiliated with or endorsed by Microsoft.' })),
       group('Assets used', list([
         'JetBrains Mono font, SIL Open Font License 1.1 (assets/fonts/OFL.txt)',
-        'Pixel art drawn for this arcade',
+        'Desktop icons from the Tango Icon Library, public domain',
+        'CRT effect: crt-lottes by Timothy Lottes, public domain',
+        'Pixel art and game icons drawn for this arcade',
         'Sounds made in your browser with the Web Audio API',
         'Backgrounds drawn with CSS'
       ])),
@@ -127,7 +129,7 @@
   }
 
   const PAGES = {
-    display: { title: 'Display', icon: 'monitor', build: display },
+    display: { title: 'Display', icon: 'display', build: display },
     sounds: { title: 'Sounds', icon: 'speaker', build: sounds },
     about: { title: 'About', icon: 'info', build: about }
   };

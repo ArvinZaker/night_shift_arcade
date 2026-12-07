@@ -116,7 +116,7 @@
   A.games.ecg = {
     id: 'ecg',
     title: 'ECG Rhythm',
-    icon: 'monitor',
+    icon: 'ecg',
     hint: 'Tap or press space as each tall spike crosses the line.',
     intro: ['Tap as each spike', 'crosses the line'],
     create,

@@ -1,0 +1,3 @@
+computer, drive, text, image, settings, display, sound, muted, info and ecg
+come from the Tango Icon Library 0.8.90 (tango.freedesktop.org), public domain.
+The other icons here, including the yellow folder, were drawn for this arcade.

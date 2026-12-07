@@ -187,7 +187,7 @@
   A.games.minesweeper = {
     id: 'minesweeper',
     title: 'Biohazard Sweeper',
-    icon: 'faceSick',
+    icon: 'mines',
     hint: 'Click to open. Right click or use flag mode to mark a germ.',
     view,
     // Rules exposed for tests
