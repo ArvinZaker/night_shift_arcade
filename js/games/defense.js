@@ -10,6 +10,9 @@
   const PATH_GAP = 26; // closest a tool may sit to the middle of the hallway
   const TOOL_GAP = 30;
   const MAX_LEVEL = 3;
+  const FIRST_BREAK = 15; // seconds to build before wave 1
+  const BREAK = 8; // seconds between waves
+  const SPEEDS = [1, 2, 3];
   const RESIST = 0.25; // share of damage a germ takes from a tool it resists
   const PER_DOSE = 0.0015; // antibiotic resistance gained with every dose
   const RECOVERY = 0.08; // resistance lost by a wave with no antibiotic doses
@@ -81,7 +84,7 @@
     return {
       path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
       queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
-      choice: 'spray', picked: null, ghost: null, resistance: 0, resting: false, dosed: false
+      choice: 'spray', picked: null, ghost: null, resistance: 0, resting: false, dosed: false, next: FIRST_BREAK, speed: 1
     };
   }
 
@@ -215,7 +218,17 @@
     }
   }
 
+  // Fast forward runs the same small step several times, so nothing is skipped.
   function update(s, dt) {
+    for (let i = 0; i < s.speed && s.clean > 0; i++) tick(s, dt);
+  }
+
+  function tick(s, dt) {
+    // Waves start on their own until the ward is won.
+    if (!s.running && !s.won) {
+      s.next -= dt;
+      if (s.next <= 0) sendWave(s);
+    }
     s.time += dt;
     s.flash -= dt;
     if (s.banner) s.banner.life -= dt;
@@ -272,6 +285,7 @@
 
     if (s.running && !s.queue.length && !s.germs.length && s.clean > 0) {
       s.running = false;
+      s.next = BREAK;
       s.cleared = s.wave;
       s.coins += 22 + s.wave * 3;
       if (!s.dosed) s.resistance = Math.max(0, s.resistance - RECOVERY);
@@ -389,8 +403,9 @@
       ctx.fillStyle = 'rgba(8, 14, 34, 0.82)';
       ctx.fillRect(60, 6, A.W - 120, 30);
       A.text(ctx, s.banner.text, A.W / 2, 22, 17, '#ffd447');
-    } else if (!s.wave) {
-      A.text(ctx, 'Place a tool beside the hallway, then send a wave', A.W / 2, 18, 13);
+    } else if (!s.running && !s.won) {
+      const seconds = Math.ceil(s.next);
+      A.text(ctx, s.wave ? `Next wave in ${seconds}` : `Place your tools. First wave in ${seconds}`, A.W / 2, 18, 14);
     }
   }
 
@@ -428,7 +443,8 @@
     if (s.tools.some(t => t.type === 'antibiotic')) {
       list.push({ id: 'rest', label: s.resting ? 'Antibiotics off' : 'Antibiotics on', title: 'Rest them so resistance can fall', pressed: !s.resting });
     }
-    list.push({ id: 'wave', label: s.running ? 'Wave running' : 'Send wave', disabled: s.running, primary: true });
+    list.push({ id: 'speed', label: `Speed ${s.speed}x`, title: 'Key F. Fast forward.' });
+    list.push({ id: 'wave', label: s.running ? 'Wave running' : 'Send now', disabled: s.running, primary: true });
     return list;
   }
 
@@ -436,6 +452,8 @@
     if (TOOLS[id]) {
       s.choice = id;
       s.picked = null;
+    } else if (id === 'speed') {
+      s.speed = SPEEDS[(SPEEDS.indexOf(s.speed) + 1) % SPEEDS.length];
     } else if (id === 'rest') {
       s.resting = !s.resting;
     } else if (id === 'wave') {
@@ -451,7 +469,7 @@
     id: 'defense',
     title: 'Germ Defense',
     icon: 'coccus',
-    hint: 'Drag a tool beside the hallway. Tap a tool to upgrade or sell it. Spores shrug off sanitizer and antibiotics. Germs adapt to antibiotics with every dose. Keys: 1 to 5, space sends a wave.',
+    hint: 'Drag a tool beside the hallway. Tap a tool to upgrade or sell it. Spores shrug off sanitizer and antibiotics. Germs adapt to antibiotics with every dose. Waves start on their own. Keys: 1 to 5, space sends the next wave, F speeds up.',
     intro: [],
     autoStart: true,
     create,
@@ -465,6 +483,7 @@
       if (key >= '1' && key <= '5') button(s, ORDER[Number(key) - 1]);
       else if (key === ' ') sendWave(s);
       else if (key === 'u') button(s, 'upgrade');
+      else if (key === 'f') button(s, 'speed');
     },
     buttons,
     button,
@@ -475,6 +494,6 @@
     overTitle: () => 'WARD CLOSED',
     overLine: s => `Deep clean time. You cleared ${s.cleared} waves.`,
     // Rules exposed for tests
-    TOOLS, GERMS, MAPS, WAVES, canPlace, place, upgrade, sendWave, upgradeCost
+    TOOLS, GERMS, MAPS, WAVES, FIRST_BREAK, BREAK, canPlace, place, upgrade, sendWave, upgradeCost
   };
 })(typeof window !== 'undefined' ? window : globalThis);

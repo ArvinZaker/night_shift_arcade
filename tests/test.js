@@ -175,6 +175,30 @@ const checks = {
     }
   },
 
+  'defense: waves start by themselves, and fast forward is three times quicker'() {
+    const s = defense.create(0);
+    const seconds = n => { for (let i = 0; i < n * 60; i++) defense.update(s, DT); };
+    seconds(defense.FIRST_BREAK - 1);
+    assert.strictEqual(s.wave, 0);
+    seconds(2);
+    assert.strictEqual(s.wave, 1);
+
+    const fast = defense.create(0);
+    defense.button(fast, 'speed');
+    defense.button(fast, 'speed');
+    assert.strictEqual(fast.speed, 3);
+    for (let i = 0; i < 6 * 60; i++) defense.update(fast, DT);
+    assert.strictEqual(fast.wave, 1);
+    assert.ok(Math.abs(fast.time - 18) < 0.1, `time ${fast.time}`);
+    defense.button(fast, 'speed');
+    assert.strictEqual(fast.speed, 1);
+
+    const done = defense.create(0);
+    done.won = true;
+    for (let i = 0; i < 60 * 60; i++) defense.update(done, DT);
+    assert.strictEqual(done.wave, 0, 'a won game should not start more waves');
+  },
+
   'sweeper: first click is safe and a full clear wins'() {
     for (let n = 0; n < 50; n++) {
       const board = minesweeper.newBoard('easy');
