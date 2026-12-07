@@ -13,9 +13,8 @@
   const FIRST_BREAK = 15; // seconds to build before wave 1
   const BREAK = 8; // seconds between waves
   const SPEEDS = [1, 2, 3];
-  const PER_DOSE = 0.0008; // resistance a drug gains with every dose
-  const RECOVERY = 0.15; // resistance lost by a wave without doses of that drug
-  const MAX_RESISTANCE = 0.75; // an overused drug is weak but never useless
+  const PER_HIT = 0.002; // resistance a kind of germ gains from each drug hit
+  const MAX_RESISTANCE = 0.75; // drugs get weak on an adapted germ, never useless
   const OUTBREAKS = [8, 12, 17]; // waves made only of viruses
 
   const TOOLS = {
@@ -23,27 +22,26 @@
     soap: { name: 'Soap', sprite: 'soap', cost: 70, range: 70, rate: 1.0, power: 7, splash: 34, slow: 1.5, color: '#ff8ac4', about: 'Splashes a group and slows it down.' },
     uv: { name: 'UV lamp', sprite: 'uvlamp', cost: 120, range: 60, rate: 0.9, power: 15, pulse: true, color: '#a06cf0', about: 'Hits everything close by. Useless on prions.' },
     steam: { name: 'Steam jet', sprite: 'steam', cost: 280, range: 125, rate: 2.2, power: 70, color: '#ffffff', about: 'Slow, long reach, one heavy hit.' },
-    antibiotic: { name: 'Antibiotic', sprite: 'antibiotic', cost: 80, range: 100, rate: 0.5, power: 60, color: '#ffd447', drug: true, about: 'Very strong on bacteria. Nothing on viruses. Weakens with use.' },
-    antiviral: { name: 'Antiviral', sprite: 'antiviral', cost: 80, range: 100, rate: 0.5, power: 60, color: '#4cd679', drug: true, about: 'Very strong on viruses. Nothing else. Weakens with use.' },
+    antibiotic: { name: 'Antibiotic', sprite: 'antibiotic', cost: 80, range: 100, rate: 0.5, power: 60, color: '#ffd447', drug: true, about: 'Very strong on bacteria. Each kind it hits grows resistant.' },
+    antiviral: { name: 'Antiviral', sprite: 'antiviral', cost: 80, range: 100, rate: 0.5, power: 60, color: '#4cd679', drug: true, about: 'Very strong on viruses only. They grow resistant when hit.' },
     bleach: { name: 'Bleach', sprite: 'bleach', cost: 140, range: 68, rate: 0.9, power: 28, color: '#cfe8ff', about: 'Short reach. The one tool that works well on prions.' }
   };
   const ORDER = ['spray', 'soap', 'uv', 'bleach', 'steam', 'antibiotic', 'antiviral'];
-  const DRUGS = ORDER.filter(type => TOOLS[type].drug);
 
   // `takes` is the share of damage a tool does to that germ; unlisted tools do all of it.
   const GERMS = {
     coccus: { hp: 26, speed: 36, reward: 5, harm: 1, size: 26, takes: { antiviral: 0 },
-      name: 'BACTERIA: COCCI', notes: ['Everything works on these.', 'Antibiotics too, until they adapt.'] },
+      name: 'BACTERIA: COCCI', short: 'cocci', notes: ['Everything works on these.', 'Antibiotics too, until they adapt.'] },
     rod: { hp: 18, speed: 62, reward: 5, harm: 1, size: 24, takes: { antiviral: 0 },
-      name: 'BACTERIA: RODS', notes: ['Small and fast.', 'Soap slows them down.'] },
+      name: 'BACTERIA: RODS', short: 'rods', notes: ['Small and fast.', 'Soap slows them down.'] },
     virus: { hp: 22, speed: 48, reward: 5, harm: 1, size: 24, takes: { antibiotic: 0 },
-      name: 'VIRUS', notes: ['Antibiotics do nothing.', 'Antiviral hits them hardest.'] },
+      name: 'VIRUS', short: 'virus', notes: ['Antibiotics do nothing.', 'Antiviral hits them hardest.'] },
     spore: { hp: 80, speed: 25, reward: 9, harm: 2, size: 30, takes: { spray: 0.2, antibiotic: 0, antiviral: 0 },
       name: 'SPORE', notes: ['Shrugs off sanitizer and antibiotics.', 'Bleach and steam work well.'] },
     prion: { hp: 60, speed: 24, reward: 12, harm: 3, size: 28, takes: { spray: 0, uv: 0, antibiotic: 0, antiviral: 0, soap: 0.15, steam: 0.25 },
       name: 'PRION', notes: ['Only bleach works well.', 'Buy some before they arrive.'] },
     superbug: { hp: 520, speed: 21, reward: 60, harm: 6, size: 46, takes: { antibiotic: 0.4, antiviral: 0 },
-      name: 'SUPERBUG', notes: ['Antibiotics work less on it.', 'Throw everything else at it.'] }
+      name: 'SUPERBUG', short: 'superbug', notes: ['Antibiotics work less on it.', 'Throw everything else at it.'] }
   };
   const takes = (type, tool) => GERMS[type].takes[tool] ?? 1;
 
@@ -97,7 +95,7 @@
     const s = {
       path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
       queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
-      choice: null, picked: null, ghost: null, resistance: { antibiotic: 0, antiviral: 0 }, resting: new Set(), dosed: new Set(), next: FIRST_BREAK, speed: 1,
+      choice: null, picked: null, ghost: null, resistance: {}, next: FIRST_BREAK, speed: 1,
       cards: [], seen: new Set()
     };
     announce(s);
@@ -169,7 +167,7 @@
     return list;
   }
 
-  const toughness = wave => 1 + (wave - 1) * 0.16 + (wave - 1) ** 2 * 0.012;
+  const toughness = wave => 1 + (wave - 1) * 0.16 + (wave - 1) ** 2 * 0.009;
 
   function headline(wave) {
     if (OUTBREAKS.includes(wave)) return 'VIRUS OUTBREAK';
@@ -193,7 +191,7 @@
   function hurt(s, germ, power, tool) {
     if (germ.hp <= 0) return;
     let damage = power * takes(germ.type, tool);
-    if (TOOLS[tool].drug) damage *= 1 - s.resistance[tool];
+    if (TOOLS[tool].drug && damage > 0) damage *= 1 - adapt(s, germ.type);
     germ.hp -= damage;
     germ.hit = 0.12;
     if (germ.hp > 0) return;
@@ -217,14 +215,13 @@
     tool.age += dt;
     tool.kick -= dt;
     tool.wait -= dt;
-    if (tool.wait > 0 || s.resting.has(tool.type)) return;
+    if (tool.wait > 0) return;
     const range = reach(tool.type, tool.level);
     const power = strength(tool.type, tool.level);
     const aim = target(s, tool, range);
     if (!aim) return;
     tool.wait = kind.rate;
     tool.kick = 0.15;
-    if (kind.drug) dose(s, tool.type);
     if (kind.pulse) {
       s.rings.push({ x: tool.x, y: tool.y, r: range, life: 0.3, color: kind.color });
       for (const g of s.germs) {
@@ -236,14 +233,16 @@
     A.sfx('shoot');
   }
 
-  // Every dose helps germs adapt to that drug, for all its tools at once.
-  function dose(s, drug) {
-    const before = s.resistance[drug];
-    s.resistance[drug] = Math.min(MAX_RESISTANCE, before + PER_DOSE);
-    s.dosed.add(drug);
-    if (before < 0.5 && s.resistance[drug] >= 0.5) {
-      s.banner = { text: `${TOOLS[drug].name.toUpperCase()} RESISTANCE`, life: 2.5 };
+  // Each drug hit makes that kind of germ a little more resistant, for good.
+  // Returns the resistance this hit has to get through.
+  function adapt(s, type) {
+    const before = s.resistance[type] || 0;
+    const after = Math.min(MAX_RESISTANCE, before + PER_HIT);
+    s.resistance[type] = after;
+    if (before < 0.5 && after >= 0.5) {
+      s.banner = { text: `RESISTANT ${GERMS[type].short.toUpperCase()}!`, life: 2.5 };
     }
+    return before;
   }
 
   function land(s, shot) {
@@ -331,10 +330,6 @@
       s.next = BREAK;
       s.cleared = s.wave;
       s.coins += 22 + s.wave * 3;
-      for (const drug of DRUGS) {
-        if (!s.dosed.has(drug)) s.resistance[drug] = Math.max(0, s.resistance[drug] - RECOVERY);
-      }
-      s.dosed.clear();
       if (s.wave === WAVES) {
         s.won = true;
         s.banner = { text: 'THE WARD IS SPOTLESS!', life: 5 };
@@ -425,11 +420,9 @@
       const size = GERMS[g.type].size;
       A.sprite(ctx, g.type, g.x, g.y + Math.sin(s.time * 6 + g.seed) * 2, size, 1 + wobble, 1 - wobble);
       if (g.hit > 0) ring(ctx, g.x, g.y, size / 2, '#ffffff', 0.8);
-      // A shell shows germs that have adapted to a drug.
-      for (const drug of DRUGS) {
-        const level = s.resistance[drug];
-        if (level >= 0.4 && takes(g.type, drug) > 0) ring(ctx, g.x, g.y, size / 2 + 2, TOOLS[drug].color, level);
-      }
+      // A gold shell that gets brighter as this kind of germ grows resistant.
+      const level = s.resistance[g.type] || 0;
+      if (level >= 0.15) ring(ctx, g.x, g.y, size / 2 + 2, '#ffd447', Math.min(1, level * 1.3));
       if (g.slow > 0) {
         ring(ctx, g.x - size / 3, g.y + size / 3, 4, '#ffffff', 0.9);
         ring(ctx, g.x + size / 3, g.y - size / 4, 3, '#ffffff', 0.9);
@@ -562,18 +555,13 @@
       if (!full) list.push({ id: 'upgrade', row: 'info', label: 'Upgrade', price: upgradeCost(s.picked), primary: true, disabled: s.coins < upgradeCost(s.picked) });
       list.push({ id: 'sell', row: 'info', label: 'Sell for', price: sellValue(s.picked) });
     }
-    for (const drug of DRUGS) {
-      if (!s.tools.some(t => t.type === drug)) continue;
-      const off = s.resting.has(drug);
-      list.push({ id: `rest:${drug}`, label: `${TOOLS[drug].name}s ${off ? 'off' : 'on'}`, title: 'Rest them so resistance can fall', pressed: !off });
-    }
     list.push({ id: 'speed', label: `Speed ${s.speed}x`, title: 'Key F. Fast forward.' });
     list.push({ id: 'wave', label: s.running ? 'Wave running' : 'Send now', disabled: s.running || reading, primary: true });
     return list;
   }
 
   function button(s, id) {
-    if (s.cards.length && id !== 'speed' && !id.startsWith('rest:')) return;
+    if (s.cards.length && id !== 'speed') return;
     // "drag:x" always selects; a plain press on a selected tool lets go of it.
     const type = id.replace('drag:', '');
     if (TOOLS[type]) {
@@ -582,9 +570,6 @@
       if (!letGo) s.choice = type;
     } else if (id === 'speed') {
       s.speed = SPEEDS[(SPEEDS.indexOf(s.speed) + 1) % SPEEDS.length];
-    } else if (id.startsWith('rest:')) {
-      const drug = id.slice(5);
-      if (!s.resting.delete(drug)) s.resting.add(drug);
     } else if (id === 'wave') {
       sendWave(s);
     } else if (s.picked && id === 'upgrade') {
@@ -592,6 +577,14 @@
     } else if (s.picked && id === 'sell') {
       sell(s, s.picked);
     }
+  }
+
+  // For the status bar, e.g. "Resistant: cocci 40%, virus 12%".
+  function resistant(s) {
+    const list = Object.entries(s.resistance)
+      .filter(([, level]) => level >= 0.05)
+      .map(([type, level]) => `${GERMS[type].short} ${Math.round(level * 100)}%`);
+    return list.length ? `   Resistant: ${list.join(', ')}` : '';
   }
 
   A.games.defense = {
@@ -622,8 +615,7 @@
     isOver: s => s.clean <= 0,
     score: s => s.cleared,
     hud: s => `Wave ${s.wave}${s.wave > WAVES ? '' : `/${WAVES}`}   Coins ${s.coins}   Ward clean ${s.clean}/${CLEAN}` +
-      DRUGS.filter(d => s.resistance[d] > 0)
-        .map(d => `   ${TOOLS[d].name} resistance ${Math.round(s.resistance[d] * 100)}%`).join(''),
+      resistant(s),
     overTitle: () => 'WARD CLOSED',
     overLine: s => `Deep clean time. You cleared ${s.cleared} waves.`,
     // Rules exposed for tests

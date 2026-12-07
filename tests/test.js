@@ -139,25 +139,22 @@ const checks = {
     }
   },
 
-  'defense: drugs weaken with use, recover when rested, and cannot win alone'() {
+  'defense: each kind of germ adapts only to the drug hits it takes, and drugs cannot win alone'() {
     for (let map = 0; map < defense.MAPS.length; map++) {
       const s = defense.create(map);
       s.coins = 1000;
       s.clean = 1000;
-      defense.sendWave(s);
       defense.place(s, ...spots(s)[0], 'antibiotic');
       const wave = () => {
         defense.sendWave(s);
         while (s.running) defense.update(s, 1 / 30);
       };
       wave();
+      const first = s.resistance.coccus;
+      assert.ok(first > 0.01, `resistance only ${first}`);
+      assert.deepStrictEqual(Object.keys(s.resistance), ['coccus']);
       wave();
-      const used = s.resistance.antibiotic;
-      assert.ok(used > 0.005, `resistance only ${used}`);
-      assert.strictEqual(s.resistance.antiviral, 0);
-      defense.button(s, 'rest:antibiotic');
-      wave();
-      assert.ok(s.resistance.antibiotic < used, 'resting did not lower resistance');
+      assert.ok(s.resistance.coccus > first, 'resistance should keep rising');
 
       const only = playDefense(map, builder(['antibiotic', 'antiviral']));
       assert.ok(!only.won, `map ${map} won on drugs alone`);
