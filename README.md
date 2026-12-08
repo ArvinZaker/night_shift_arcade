@@ -20,7 +20,7 @@ No patients are shown or harmed in any game.
 ## Desktop
 
 - **My Computer** has C: and D: drives saved in the browser (IndexedDB) on the visitor's device: folders, notes, uploads, downloads and pictures.
-- **Control Panel** has Display (wallpapers, your own picture, colour scheme, CRT effect), Sounds and About.
+- **Control Panel** has Display (wallpapers, your own picture, colour scheme), Sounds and About.
 
 ## Code
 
@@ -29,6 +29,7 @@ No patients are shown or harmed in any game.
 - `js/app.js`: the desktop, windows, taskbar and saved scores.
 - `js/drive.js`, `js/settings.js`, `js/sound.js`: storage, display and sound settings.
 - `js/apps/`: My Computer, Control Panel and the antivirus Easter egg.
+- The CRT effect is shelved: `js/settings.js` forces it off. The code below is kept for later.
 - `js/crt.js` with `vendor/crt-lottes.glsl`: the CRT shader.
 - `js/glass.js` with `vendor/html2canvas.min.js` (MIT, version 1.4.1): the whole desktop through the CRT shader.
 - `assets/icons/`: desktop icons (see `LICENSE.txt` there).

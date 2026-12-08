@@ -19,6 +19,7 @@
     }
     Object.assign(settings, saved);
   } catch {}
+  settings.crt = false; // The CRT effect is shelved.
 
   let pictureUrl = null;
   let pictureId = null;

@@ -68,10 +68,7 @@
         choice('Picture position', settings.FITS, now.fit, value => settings.set({ fit: value })),
         browse, picker, note),
       group('Appearance',
-        choice('Colour scheme', { light: 'Blue', dark: 'Night' }, now.theme, value => settings.set({ theme: value }))),
-      group('CRT monitor',
-        check('Act like an old CRT screen', now.crt, value => settings.set({ crt: value })),
-        slider('Strength', now.crtStrength, value => settings.set({ crtStrength: value })))
+        choice('Colour scheme', { light: 'Blue', dark: 'Night' }, now.theme, value => settings.set({ theme: value })))
     ];
   }
 
