@@ -29,7 +29,8 @@ No patients are shown or harmed in any game.
 - `js/app.js`: the desktop, windows, taskbar and saved scores.
 - `js/drive.js`, `js/settings.js`, `js/sound.js`: storage, display and sound settings.
 - `js/apps/`: My Computer, Control Panel and the antivirus Easter egg.
-- `js/crt.js` with `vendor/crt-lottes.glsl`: the CRT shader on game screens.
+- `js/crt.js` with `vendor/crt-lottes.glsl`: the CRT shader.
+- `js/glass.js` with `vendor/html2canvas.min.js` (MIT, version 1.4.1): the whole desktop through the CRT shader.
 - `assets/icons/`: desktop icons (see `LICENSE.txt` there).
 - Each game only holds its own rules and drawing.
 

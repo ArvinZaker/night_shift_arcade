@@ -401,7 +401,9 @@
   // Puts the CRT shader over a game while the setting is on. The flat canvas
   // stays underneath, invisible, and still receives taps.
   function tube(view) {
-    const { crt, crtStrength } = A.settings.get();
+    const { crtStrength } = A.settings.get();
+    // Only needed when the whole desktop cannot go through the shader.
+    const crt = A.settings.get().crt && !A.glass.on();
     if (crt && !view.tube && !view.noTube) {
       view.tube = A.crt.screen();
       if (view.tube) {
@@ -443,6 +445,8 @@
     if (view.hud.textContent !== hud) view.hud.textContent = hud;
     if (view.best.textContent !== best) view.best.textContent = best;
   }
+
+  A.glass.live = () => (active && active.canvas) || null;
 
   let last = 0;
   function loop(now) {

@@ -1,4 +1,4 @@
-// Shows a game's canvas through crt-lottes, the public domain CRT shader by
+// Shows a canvas (a game, or the whole desktop) through crt-lottes, the public domain CRT shader by
 // Timothy Lottes used in emulators (vendor/crt-lottes.glsl, unchanged).
 (function (root) {
   'use strict';
@@ -96,17 +96,24 @@
 
     return {
       canvas,
-      draw(picture, strength) {
-        const ratio = root.devicePixelRatio || 1;
-        const width = Math.min(1600, Math.max(480, Math.round(picture.clientWidth * ratio)));
-        const height = Math.round(width * 0.75);
-        if (canvas.width !== width) {
+      // `view` sets another size and tube resolution; games use the defaults.
+      draw(picture, strength, view) {
+        let { width, height } = view || {};
+        if (!view) {
+          const ratio = root.devicePixelRatio || 1;
+          width = Math.min(1600, Math.max(480, Math.round(picture.clientWidth * ratio)));
+          height = Math.round(width * 0.75);
+        }
+        if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
           canvas.height = height;
         }
+        const lines = view ? view.lines : LINES;
+        gl.uniform2f(uniform('TextureSize'), ...lines);
+        gl.uniform2f(uniform('InputSize'), ...lines);
         gl.viewport(0, 0, width, height);
         gl.uniform2f(uniform('OutputSize'), width, height);
-        for (const [name, value] of Object.entries(params(strength))) gl.uniform1f(uniform(name), value);
+        for (const [name, value] of Object.entries({ ...params(strength), ...(view && view.tune) })) gl.uniform1f(uniform(name), value);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       },

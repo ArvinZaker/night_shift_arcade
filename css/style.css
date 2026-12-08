@@ -135,6 +135,10 @@ body {
 }
 .crt-frame span::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #3ddc6a; box-shadow: 0 0 6px #3ddc6a; }
 
+/* The whole desktop through the shader, under the scanlines and the case. */
+.glass { position: fixed; left: var(--bezel); top: var(--bezel); width: calc(100% - var(--bezel) * 2); height: calc(100% - var(--bezel) * 2); z-index: 2999; pointer-events: none; border-radius: 3.5% / 4.5%; }
+.glass[hidden] { display: none; }
+
 /* Keep the taskbar and popups inside the frame. */
 :root.crt .taskbar { left: var(--bezel); right: var(--bezel); bottom: var(--bezel); }
 :root.crt .start-menu { left: var(--bezel); }
@@ -431,7 +435,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .file { width: 98px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 3px; font-size: 12px; background: transparent; border: 1px solid transparent; border-radius: 3px; overflow-wrap: anywhere; }
 .file small { font-size: 10px; color: var(--muted); }
 .file:hover { border-color: var(--line); }
-.file[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.file[aria-pressed="true"] { border-color: var(--accent); background: rgba(10, 86, 201, 0.18); }
 .files-status { padding: 4px 10px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); }
 .empty, .note { font-size: 12px; color: var(--muted); }
 .notepad { flex: 1; width: 100%; min-height: 100%; resize: none; padding: 8px; font: 13px/1.5 "JetBrains Mono", monospace; color: var(--text); background: var(--inset); border: 0; }

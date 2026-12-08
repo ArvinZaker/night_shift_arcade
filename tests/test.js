@@ -6,6 +6,7 @@ require('../js/kit.js');
 require('../js/sprites.js');
 require('../js/drive.js');
 require('../js/crt.js');
+require('../js/glass.js');
 ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'].forEach(name => require(`../js/games/${name}.js`));
 
 const A = globalThis.Arcade;
@@ -268,6 +269,12 @@ const checks = {
     await assert.rejects(drive.add({ parent: 'C:', name: 'big', data: { size: 30 * 1024 * 1024 } }), /25 MB/);
   },
 
+  'crt: the whole screen maps clicks through the curve'() {
+    const area = { left: 20, top: 20, width: 1000, height: 600 };
+    assert.deepStrictEqual(A.glass.map(520, 320, area, 100), [520, 320]);
+    const [x, y] = A.glass.map(60, 590, area, 100);
+    assert.ok(x < 60 && y > 590, 'near a corner the page spot is further out');
+  },
   'crt: taps follow the curved glass'() {
     assert.deepStrictEqual(A.crt.warp(0.5, 0.5, 100), [0.5, 0.5]);
     const [u, v] = A.crt.warp(0.9, 0.9, 100);
