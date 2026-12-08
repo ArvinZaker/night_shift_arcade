@@ -41,7 +41,6 @@
     html.classList.toggle('crt', settings.crt);
     html.style.setProperty('--crt', String(settings.crtStrength / 100));
     if (settings.crt && A.crt) await A.crt.load();
-    if (settings.crt && A.crt) A.crt.warpScreen(settings.crtStrength);
 
     // Size and position only apply to the visitor's own picture; the built-in
     // wallpapers keep what the stylesheet gives them.
