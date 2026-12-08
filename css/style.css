@@ -96,6 +96,10 @@ body {
 :root { --bezel: 0px; }
 :root.crt { --bezel: clamp(12px, 3vmin, 30px); }
 
+.screen { position: fixed; inset: 0; overflow: hidden; }
+/* Whole screen curve (the SVG filter in index.html, map set by js/crt.js). */
+:root.crt .screen { filter: url(#crt-warp); }
+
 .crt-screen, .crt-frame { position: fixed; display: none; pointer-events: none; }
 :root.crt .crt-screen, :root.crt .crt-frame { display: block; }
 

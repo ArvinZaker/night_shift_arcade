@@ -118,7 +118,58 @@
     };
   }
 
-  A.crt = { load, screen, warp, params };
+  // Whole-screen curve for the desktop. The desktop is ordinary page content, so
+  // the shader cannot read it; instead the page is bent by an SVG displacement
+  // map that uses the same curve as the shader (Warp() in crt-lottes).
+  const SCALE = 0.1; // share of the screen size the map may move a pixel by
+  let lastStrength = 50;
+  const map = root.document ? root.document.getElementById('crt-map') : null;
+
+  function drawMap(strength) {
+    const width = root.innerWidth;
+    const height = root.innerHeight;
+    const { warpX, warpY } = params(strength);
+    const scale = SCALE * Math.max(width, height);
+    // A quarter of the screen size is enough: the map changes slowly.
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(width / 4);
+    canvas.height = Math.ceil(height / 4);
+    const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(canvas.width, canvas.height);
+    for (let j = 0; j < canvas.height; j++) {
+      for (let i = 0; i < canvas.width; i++) {
+        const x = ((i + 0.5) / canvas.width) * 2 - 1;
+        const y = ((j + 0.5) / canvas.height) * 2 - 1;
+        const dx = x * y * y * warpX * width / 2; // pixels
+        const dy = y * x * x * warpY * height / 2;
+        const at = (j * canvas.width + i) * 4;
+        image.data[at] = Math.round(255 * (0.5 + dx / (2 * scale)));
+        image.data[at + 1] = Math.round(255 * (0.5 + dy / (2 * scale)));
+        image.data[at + 2] = 128;
+        image.data[at + 3] = 255;
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    return { url: canvas.toDataURL(), width, height, scale };
+  }
+
+  // Sets the desktop curve for the given strength (0 to 100).
+  function warpScreen(strength) {
+    lastStrength = strength;
+    if (!map) return;
+    const next = drawMap(strength);
+    const filter = root.document.getElementById('crt-warp');
+    const image = root.document.getElementById('crt-map');
+    const displace = filter && filter.querySelector('feDisplacementMap');
+    image.setAttribute('href', next.url);
+    image.setAttribute('width', next.width);
+    image.setAttribute('height', next.height);
+    displace.setAttribute('scale', String(2 * next.scale));
+  }
+
+  if (map) root.addEventListener('resize', () => warpScreen(lastStrength));
+
+  A.crt = { load, screen, warp, params, warpScreen };
 
   if (typeof module !== 'undefined') module.exports = A;
 })(typeof window !== 'undefined' ? window : globalThis);
