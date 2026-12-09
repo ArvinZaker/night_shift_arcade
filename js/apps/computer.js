@@ -54,7 +54,6 @@
 
     let here = null; // null is the list of drives, else a drive or folder id
     let selected = null;
-    let editor = null; // the open note: { node, area, saved }
     let urls = [];
 
     function say(text) {
@@ -88,18 +87,6 @@
       return url;
     };
 
-    async function save() {
-      if (!editor || editor.area.value === editor.saved) return;
-      const text = editor.area.value;
-      try {
-        await drive.write(editor.node.id, text);
-        editor.saved = text;
-        say(`Saved ${editor.node.name}`);
-      } catch (error) {
-        fail(error);
-      }
-    }
-
     function download(node) {
       const link = el('a', { href: urlFor(node), download: node.name });
       link.click();
@@ -112,10 +99,7 @@
     }
 
     async function goUp() {
-      await save();
-      if (editor) {
-        editor = null;
-      } else if (A.DRIVES.includes(here)) {
+      if (A.DRIVES.includes(here)) {
         here = null;
       } else if (here) {
         const node = await drive.get(here);
@@ -131,7 +115,7 @@
         here = node.id;
         await show();
       } else if (isText(node)) {
-        await openNote(node);
+        env.open('notepad', node.id);
       } else if (isPicture(node) || isSound(node)) {
         forget();
         const media = isPicture(node)
@@ -151,31 +135,6 @@
         download(node);
         say(`${node.name} cannot be opened here, so it was downloaded.`);
       }
-    }
-
-    async function openNote(node) {
-      const text = typeof node.data === 'string' ? node.data : await node.data.text();
-      const area = el('textarea', { value: text, spellcheck: false, className: 'notepad' });
-      area.setAttribute('aria-label', node.name);
-      editor = { node, area, saved: text };
-      tools.replaceChildren(button('Save', save), button('Back', goUp), button('Download', async () => {
-        await save();
-        download({ ...node, data: area.value });
-      }), button('Rename', act(async () => {
-        const name = root.prompt('New name', node.name);
-        if (!name) return;
-        await save();
-        await drive.rename(node.id, name);
-        editor = null;
-      })), button('Delete', act(async () => {
-        if (!root.confirm(`Delete "${node.name}"? This cannot be undone.`)) return;
-        editor = null;
-        await drive.remove(node.id);
-      })));
-      main.replaceChildren(area);
-      address.textContent = `${await addressText(node.parent)}\\${node.name}`.replace('\\\\', '\\');
-      say('Notepad');
-      area.focus();
     }
 
     function item(label, icon, note, onSelect, onOpen) {
@@ -208,7 +167,8 @@
           if (!name) return;
           try {
             const node = await drive.add({ parent: here, name: name.includes('.') ? name : `${name}.txt`, mime: 'text/plain', data: '' });
-            await openNote(node);
+            await show();
+            env.open('notepad', node.id);
           } catch (error) {
             fail(error);
           }
@@ -237,7 +197,6 @@
 
     async function show() {
       forget();
-      editor = null;
       try {
         await drive.start();
         address.textContent = await addressText(here);
@@ -277,13 +236,13 @@
       }
       picker.value = '';
     }));
-    const onHide = () => { if (document.hidden) save(); };
-    document.addEventListener('visibilitychange', onHide);
+    // Notepad saved, renamed or deleted something: list the folder again.
+    const onFiles = () => { if (!main.querySelector('.preview, audio')) show(); };
+    root.addEventListener('arcade-files', onFiles);
 
     // Opens a folder on C:, making it first if needed. Used by the desktop folders.
     async function goTo(name) {
       try {
-        await save();
         await drive.start();
         let folder = (await drive.list('C:')).find(n => n.type === 'folder' && n.name === name);
         if (!folder) {
@@ -304,12 +263,11 @@
     else show();
     return {
       show: goTo,
-      pause: save,
+      pause() {},
       update() {},
       destroy() {
-        save();
         forget();
-        document.removeEventListener('visibilitychange', onHide);
+        root.removeEventListener('arcade-files', onFiles);
       }
     };
   }

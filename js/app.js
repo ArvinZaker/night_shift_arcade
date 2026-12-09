@@ -5,7 +5,7 @@
 
   const A = window.Arcade;
   const SCORES = 'night_shift_arcade_v2';
-  const GAMES = ['pagers', 'ecg', 'reader', 'dash', 'defense', 'minesweeper'];
+  const GAMES = ['pagers', 'ecg', 'simulator', 'reader', 'dash', 'defense', 'minesweeper'];
   const ORDER = ['computer', 'notepad', 'browser', ...GAMES, 'control'];
   const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
   const WIFI = 'eduroam';
@@ -203,6 +203,7 @@
     if (spec.title) button.title = spec.title;
     if (spec.icon) button.append(A.icon(spec.icon, 32));
     button.append(element('span', '', spec.label));
+    if (spec.keys) button.append(element('small', 'keys', spec.keys));
     if (spec.price !== undefined) {
       const price = element('span', 'price');
       price.append(A.icon('coin', 13), String(spec.price));
@@ -481,7 +482,8 @@
     const state = view.play.state;
     const hud = view.canvas ? view.game.hud(state) : view.play.hud();
     const current = view.canvas ? view.game.score(state) : 0;
-    const best = `${BEST_LABEL[view.game.id]} ${Math.max(current, scores[view.game.id] || 0)}`;
+    const label = BEST_LABEL[view.game.id];
+    const best = label ? `${label} ${Math.max(current, scores[view.game.id] || 0)}` : '';
     if (view.hud.textContent !== hud) view.hud.textContent = hud;
     if (view.best.textContent !== best) view.best.textContent = best;
   }
@@ -620,6 +622,11 @@
   }, 25000);
 
   A.open = open;
+  // Opens a game on a fresh round, even if its window was already there.
+  A.play = id => {
+    open(id);
+    windows.get(id).play.restart();
+  };
   A.settings.apply();
   showSound();
   tick();

@@ -1,4 +1,4 @@
-// ECG Reader: an arrhythmia simulator with a practice game.
+// Arrhythmia Simulator and PQRST Tap, two games on one ECG engine.
 //
 // Wave shapes: the ECGSYN dynamical model, McSharry, Clifford, Tarassenko and
 // Smith, IEEE Trans Biomed Eng 2003;50:289-294 (parameter values from
@@ -207,8 +207,7 @@
   };
   const LIST = Object.keys(RHYTHMS);
 
-  let chosen = 'sinus';
-  let chosenMode = 'watch';
+  const chosen = { watch: 'sinus', practice: 'sinus' }; // rhythm picked in each
   const rates = {};
 
   const rateOf = id => rates[id] || RHYTHMS[id].rate;
@@ -251,7 +250,7 @@
   // How much strip is on screen: one big row in practice, two small in the simulator.
   const span = s => (s.mode === 'watch' ? A.W * 4 : A.W);
 
-  function create(pick = chosen, mode = chosenMode) {
+  function create(pick, mode) {
     const now = pick === 'mix' ? 'sinus' : pick;
     // In practice the strip starts flat, so the first wave arrives from the right.
     const lead = mode === 'watch' ? 0 : A.W - 20;
@@ -275,10 +274,6 @@
   }
 
   function press(s, type) {
-    if (type === 'freeze') {
-      s.frozen = !s.frozen;
-      return;
-    }
     if (s.mode !== 'practice' || !s.time) return; // the press that starts the game is free
     const off = w => Math.abs(w.at - s.scrolled - GATE);
     const here = s.waves.filter(w => !w.done && off(w) <= GOOD).sort((a, b) => off(a) - off(b));
@@ -406,24 +401,23 @@
     A.text(ctx, RHYTHMS[id].name.toUpperCase(), 14, 22, 18, '#4cd679', 'left');
     const bpm = pulse(s);
     if (watch && bpm) A.text(ctx, `HR ${bpm}`, A.W - 14, 22, 18, '#4cd679', 'right');
-    if (watch) A.text(ctx, '25 mm/s  10 mm/mV', A.W - 14, A.H - 12, 11, '#4cd679', 'right');
     if (s.note && s.note.life > 0) A.text(ctx, s.note.text, A.W / 2, 50, 18, s.note.color);
   }
 
-  const KEYS = { p: 'P', q: 'QRS', r: 'QRS', ' ': 'QRS', t: 'T', f: 'freeze' };
+  // Three ways to press each wave: A S D, the letters P Q T, or 1 2 3.
+  const KEYS = { a: 'P', s: 'QRS', d: 'T', p: 'P', q: 'QRS', t: 'T', 1: 'P', 2: 'QRS', 3: 'T', ' ': 'QRS' };
+  const BUTTONS = [['P', 'A P 1'], ['QRS', 'S Q 2'], ['T', 'D T 3']];
 
-  // Rhythm, mode and rate buttons. Each starts a fresh strip.
-  function choose(id) {
+  // A rhythm button, or Slower and Faster. Each starts a fresh strip.
+  function choose(mode, id) {
     if (RHYTHMS[id]) {
-      chosen = id;
-    } else if (id === 'watch' || id === 'practice') {
-      chosenMode = id;
+      chosen[mode] = id;
     } else if (id === 'slower' || id === 'faster') {
-      const rule = RHYTHMS[chosen].step;
+      const rule = RHYTHMS[chosen[mode]].step;
       if (rule) {
         const [step, low, high] = rule;
-        const next = rateOf(chosen) + (id === 'faster' ? step : -step);
-        rates[chosen] = Math.max(low, Math.min(high, next));
+        const next = rateOf(chosen[mode]) + (id === 'faster' ? step : -step);
+        rates[chosen[mode]] = Math.max(low, Math.min(high, next));
       }
     } else {
       return false;
@@ -431,42 +425,72 @@
     return true;
   }
 
-  A.games.reader = {
-    id: 'reader',
-    title: 'ECG Reader',
-    icon: 'reader',
-    hint: 'Practice keys: P, Q (or space), T. F freezes the simulator. Waves: ECGSYN (McSharry 2003) and Stridh and Sörnmo 2001.',
-    intro: ['Press P, QRS or T as each', 'wave crosses the line'],
-    // The simulator runs at once; practice waits to be started.
-    get autoStart() { return chosenMode === 'watch'; },
-    create,
+  const picker = s => LIST.map(id => ({ id, label: RHYTHMS[id].name, icon: `rhythm-${id}`, row: 'shop', pressed: s.pick === id }));
+  const look = s => (s.pick === 'flutter' ? `${rateOf('flutter')}:1 block. ` : '') + RHYTHMS[s.pick].look;
+
+  const shared = {
     update,
     draw,
-    key(s, key) {
-      if (KEYS[key]) press(s, KEYS[key]);
-    },
-    buttons: s => [
-      ...LIST.map(id => ({ id, label: RHYTHMS[id].name, row: 'shop', pressed: s.pick === id })),
-      { id: 'watch', label: 'Simulator', row: 'shop', pressed: s.mode === 'watch' },
-      { id: 'practice', label: 'Practice', row: 'shop', pressed: s.mode === 'practice' },
-      { id: 'slower', label: 'Slower', row: 'shop', disabled: !RHYTHMS[s.pick].step },
-      { id: 'faster', label: 'Faster', row: 'shop', disabled: !RHYTHMS[s.pick].step },
-      ...(s.mode === 'watch'
-        ? [{ id: 'freeze', label: 'Freeze', pressed: s.frozen }]
-        : ['P', 'QRS', 'T'].map(label => ({ id: label, label, instant: true })))
-    ],
-    button: press,
-    choose,
-    info: s => (s.pick === 'flutter' ? `${rateOf('flutter')}:1 block. ` : '') + RHYTHMS[s.pick].look,
-    isOver: s => s.leads <= 0,
+    info: look,
     score: s => s.score,
-    hud: s => (s.mode === 'watch' ? 'Simulator' : `Score ${s.score}   Streak ${s.streak}   Leads ${Math.max(0, s.leads)}/5`),
-    overTitle: () => 'LEADS FELL OFF',
-    overLine: s => `Final score ${s.score}`,
     RHYTHMS,
     GATE,
     PERFECT,
     volts,
     pulse
+  };
+
+  A.games.simulator = {
+    ...shared,
+    id: 'simulator',
+    title: 'Arrhythmia Simulator',
+    icon: 'simulator',
+    hint: 'F freezes. Waves: ECGSYN (McSharry 2003) and Stridh and Sörnmo 2001.',
+    autoStart: true,
+    create: (pick = chosen.watch) => create(pick, 'watch'),
+    key(s, key) {
+      if (key === 'f' || key === ' ') s.frozen = !s.frozen;
+    },
+    buttons: s => [
+      ...picker(s),
+      { id: 'freeze', label: 'Freeze', icon: 'freeze', pressed: s.frozen },
+      { id: 'slower', label: 'Slower', icon: 'slower', disabled: !RHYTHMS[s.pick].step },
+      { id: 'faster', label: 'Faster', icon: 'faster', disabled: !RHYTHMS[s.pick].step },
+      { id: 'play', label: 'Play it', icon: 'play', primary: true }
+    ],
+    button(s, id) {
+      if (id === 'freeze') s.frozen = !s.frozen;
+      // Opens the game on the rhythm being watched.
+      if (id === 'play') {
+        chosen.practice = s.pick;
+        if (A.play) A.play('reader');
+      }
+    },
+    choose: id => choose('watch', id),
+    isOver: () => false,
+    hud: () => '25 mm/s   10 mm/mV'
+  };
+
+  A.games.reader = {
+    ...shared,
+    id: 'reader',
+    title: 'PQRST Tap',
+    icon: 'reader',
+    hint: 'Keys: A S D, P Q T or 1 2 3 for P, QRS and T.',
+    intro: ['Press P, QRS or T as each', 'wave crosses the line'],
+    create: (pick = chosen.practice) => create(pick, 'practice'),
+    key(s, key) {
+      if (KEYS[key]) press(s, KEYS[key]);
+    },
+    buttons: s => [
+      ...picker(s),
+      ...BUTTONS.map(([label, keys]) => ({ id: label, label, keys, instant: true }))
+    ],
+    button: press,
+    choose: id => choose('practice', id),
+    isOver: s => s.leads <= 0,
+    hud: s => `Score ${s.score}   Streak ${s.streak}   Leads ${Math.max(0, s.leads)}/5`,
+    overTitle: () => 'LEADS FELL OFF',
+    overLine: s => `Final score ${s.score}`
   };
 })(typeof window !== 'undefined' ? window : globalThis);

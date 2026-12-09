@@ -1,4 +1,4 @@
-// Notepad: write notes that are kept in My Documents on C:.
+// Notepad: the one editor for text files. New notes go to My Documents on C:.
 (function (root) {
   'use strict';
 
@@ -25,6 +25,8 @@
     const say = text => { status.textContent = text; };
     const fail = error => say(error && error.message ? error.message : 'The note could not be saved.');
 
+    const changed = () => root.dispatchEvent(new root.Event('arcade-files'));
+
     async function documents() {
       await drive.start();
       const found = (await drive.list('C:')).find(n => n.type === 'folder' && n.name === 'My Documents');
@@ -47,9 +49,12 @@
           const folder = await documents();
           note = await drive.add({ parent: folder.id, name: 'Note.txt', mime: 'text/plain', data: text });
           await refresh();
+          // Only a new file changes folder lists. Redrawing them on every save
+          // would swallow the click that took the focus away from the note.
+          changed();
         }
         saved = text;
-        say(`Saved ${note.name} in My Documents`);
+        say(`Saved ${note.name}`);
       } catch (error) {
         fail(error);
       }
@@ -61,6 +66,37 @@
       area.value = saved = next ? (typeof next.data === 'string' ? next.data : await next.data.text()) : '';
       say(next ? next.name : 'New note');
       area.focus();
+    }
+
+    // Opens a file by its id, or a blank note for 'new'.
+    async function openFile(id) {
+      try {
+        await load(id && id !== 'new' ? await drive.get(id) : null);
+      } catch (error) {
+        fail(error);
+      }
+    }
+
+    async function rename() {
+      await save();
+      if (!note) return;
+      const name = root.prompt('New name', note.name);
+      if (!name) return;
+      await drive.rename(note.id, name);
+      note = await drive.get(note.id);
+      say(note.name);
+      changed();
+      await refresh();
+    }
+
+    async function remove() {
+      if (!note || !root.confirm(`Delete "${note.name}"? This cannot be undone.`)) return;
+      await drive.remove(note.id);
+      note = null;
+      area.value = saved = '';
+      say('New note');
+      changed();
+      await refresh();
     }
 
     const button = (label, act) => {
@@ -76,7 +112,9 @@
         const url = root.URL.createObjectURL(new root.Blob([area.value], { type: 'text/plain' }));
         el('a', { href: url, download: note ? note.name : 'Note.txt' }).click();
         root.setTimeout(() => root.URL.revokeObjectURL(url), 1000);
-      })
+      }),
+      button('Rename', () => rename().catch(fail)),
+      button('Delete', () => remove().catch(fail))
     );
     list.addEventListener('change', async () => {
       const next = list.value && await drive.get(list.value);
@@ -87,12 +125,11 @@
     document.addEventListener('visibilitychange', onHide);
     area.addEventListener('blur', save);
 
-    say('New note');
     refresh().catch(fail);
-    root.setTimeout(() => area.focus(), 0);
+    openFile(env.page);
 
     return {
-      show: () => load(null),
+      show: openFile,
       pause: save,
       update() {},
       destroy() {

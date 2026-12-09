@@ -10,7 +10,7 @@ require('../js/glass.js');
 ['pagers', 'ecg', 'reader', 'dash', 'defense', 'minesweeper'].forEach(name => require(`../js/games/${name}.js`));
 
 const A = globalThis.Arcade;
-const { pagers, ecg, reader, dash, defense, minesweeper } = A.games;
+const { pagers, ecg, reader, simulator, dash, defense, minesweeper } = A.games;
 const DT = 1 / 60;
 const MIX = ['spray', 'soap', 'bleach', 'uv', 'spray', 'steam'];
 const DRUG_MIX = ['antibiotic', 'soap', 'bleach', 'uv', 'antiviral', 'steam'];
@@ -95,7 +95,7 @@ const checks = {
 
   'reader: pressing each wave on time clears every rhythm'() {
     for (const id of Object.keys(reader.RHYTHMS)) {
-      const s = reader.create(id, 'practice');
+      const s = reader.create(id);
       run(reader, s, 90, state => {
         for (const w of state.waves) {
           if (!w.done && !w.optional && w.at - state.scrolled <= reader.GATE) reader.button(state, w.type);
@@ -108,7 +108,7 @@ const checks = {
 
   'reader: each rhythm has the right waves, intervals and rate'() {
     const strip = id => {
-      const s = reader.create(id, 'watch');
+      const s = simulator.create(id);
       const waves = [...s.waves].sort((a, b) => a.at - b.at);
       return { s, waves, types: waves.map(w => w.type) };
     };
@@ -135,30 +135,41 @@ const checks = {
     assert.ok(s.samples.every(Number.isFinite));
   },
 
-  'reader: simulator runs without lives; practice counts them'() {
+  'simulator: runs by itself, freezes, changes rate and hands the rhythm to the game'() {
+    const watch = A.session(simulator);
+    assert.strictEqual(watch.phase, 'playing');
+    for (let i = 0; i < 600; i++) watch.update(DT);
+    watch.button('freeze');
+    const at = watch.state.scrolled;
+    watch.update(DT);
+    assert.strictEqual(watch.state.scrolled, at);
+    watch.button('faster');
+    assert.strictEqual(reader.pulse(watch.state), 80);
+    watch.button('slower');
+    watch.button('mobitz2');
+    let opened = null;
+    A.play = id => { opened = id; };
+    watch.button('play');
+    assert.deepStrictEqual([opened, reader.create().pick], ['reader', 'mobitz2']);
+    watch.button('sinus');
+  },
+
+  'reader: A S D, P Q T and 1 2 3 all press, and a wrong press costs a lead'() {
+    for (const keys of [['a', 's', 'd'], ['p', 'q', 't'], ['1', '2', '3']]) {
+      const s = reader.create('sinus');
+      run(reader, s, 30, state => {
+        for (const w of state.waves) {
+          if (!w.done && w.at - state.scrolled <= reader.GATE) reader.key(state, keys[['P', 'QRS', 'T'].indexOf(w.type)]);
+        }
+      });
+      assert.ok(s.leads === 5 && s.score > 500, `${keys} ${s.leads} ${s.score}`);
+    }
     const play = A.session(reader);
-    assert.strictEqual(play.phase, 'playing');
-    for (let i = 0; i < 600; i++) play.update(DT);
-    assert.strictEqual(play.state.leads, 5);
-    play.button('freeze');
-    const at = play.state.scrolled;
-    play.update(DT);
-    assert.strictEqual(play.state.scrolled, at);
-    play.button('faster');
-    for (let i = 0; i < 60; i++) play.update(DT);
-    assert.strictEqual(reader.pulse(play.state), 80);
-    play.button('slower');
-    play.button('practice');
-    assert.strictEqual(play.phase, 'ready');
     play.button('QRS');
     assert.strictEqual(play.state.leads, 5, 'the starting press is free');
     play.update(DT);
     play.button('P');
     assert.strictEqual(play.state.leads, 4);
-    play.button('torsades');
-    assert.deepStrictEqual([play.phase, play.state.pick, play.state.leads], ['ready', 'torsades', 5]);
-    play.button('sinus');
-    play.button('watch');
   },
 
   'dash: always passable for a fast player, but not for a slow one'() {

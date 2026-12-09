@@ -545,11 +545,16 @@ button { touch-action: manipulation; }
 .marquee { position: fixed; border: 1px solid #ffffff; background: rgba(61, 133, 255, 0.28); pointer-events: none; }
 .menu { position: fixed; z-index: 1002; min-width: 190px; padding: 3px 0; background: var(--face); border: 2px solid var(--frame); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 
-/* ECG Reader: three big wave buttons under the screen, then the rhythm picker */
-.window-reader { --screen: max(280px, min(640px, calc(100vw - 20px - var(--bezel) * 2), calc((100dvh - 400px - var(--bezel) * 2) * 4 / 3))); }
-.window-reader .controls { order: -1; flex-wrap: nowrap; }
-.window-reader .controls .btn { flex: 1; justify-content: center; min-height: 52px; font-size: 20px; font-weight: 700; touch-action: none; user-select: none; }
-.window-reader .shop { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* PQRST Tap and the simulator: wave or control buttons under the screen, then the rhythms */
+.window-reader, .window-simulator { --screen: max(280px, min(640px, calc(100vw - 20px - var(--bezel) * 2), calc((100dvh - 420px - var(--bezel) * 2) * 4 / 3))); }
+:is(.window-reader, .window-simulator) .controls { order: -1; flex-wrap: nowrap; }
+:is(.window-reader, .window-simulator) .controls .btn { flex: 1; justify-content: center; gap: 6px; min-height: 52px; font-weight: 700; }
+.window-reader .controls .btn { flex-direction: column; gap: 0; font-size: 20px; touch-action: none; user-select: none; }
+.keys { font-size: 10px; font-weight: 400; color: var(--muted); }
+:is(.window-reader, .window-simulator) .shop { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+:is(.window-reader, .window-simulator) .btn.tool .ico { width: 30px; height: 30px; }
+:is(.window-reader, .window-simulator).is-wide .shop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.window-simulator.is-wide .controls { flex-wrap: wrap; }
 
 /* Phones, upright or on their side */
 @media (max-width: 699px), (max-height: 520px) {
@@ -564,7 +569,8 @@ button { touch-action: manipulation; }
     border-radius: 0;
   }
   .window-defense { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 300px - var(--bezel) * 2) * 4 / 3)) !important; }
-  .window-reader { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 390px - var(--bezel) * 2) * 4 / 3)) !important; }
+  .window-reader, .window-simulator { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 410px - var(--bezel) * 2) * 4 / 3)) !important; }
+  .window-simulator .controls .btn { flex-direction: column; font-size: 11px; }
   .titlebar { cursor: default; padding: 3px 6px; }
   .tb { width: 36px; height: 34px; }
   .tb-max, .grip, .edge { display: none; }
@@ -607,5 +613,7 @@ button { touch-action: manipulation; }
   .window:not(.window-app) .actions { grid-column: 2; grid-row: 3; align-content: start; overflow: auto; }
   .window:not(.window-app) .shop { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .window:not(.window-app) .inspect { flex-wrap: wrap; }
+  .window:is(.window-reader, .window-simulator) .shop { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  :is(.window-reader, .window-simulator) .btn.tool { padding: 2px 0; }
   .window-minesweeper .mines-grid { --cell: calc((100dvh - 230px) / var(--cols)); }
 }

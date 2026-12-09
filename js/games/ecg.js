@@ -87,22 +87,31 @@
     });
   }
 
-  function draw(ctx, s) {
-    ctx.fillStyle = '#04130f';
-    ctx.fillRect(0, 0, A.W, A.H);
-    ctx.fillStyle = 'rgba(76, 214, 121, 0.13)';
-    for (let x = 0; x < A.W; x += 24) ctx.fillRect(x, 0, 1, A.H);
-    for (let y = 0; y < A.H; y += 24) ctx.fillRect(0, y, A.W, 1);
+  function heart(ctx, x, y, r) {
+    ctx.fillStyle = 'rgba(255, 79, 129, 0.2)';
+    ctx.beginPath();
+    ctx.moveTo(x, y + r);
+    ctx.bezierCurveTo(x - r * 1.7, y - r * 0.1, x - r * 0.8, y - r * 1.2, x, y - r * 0.4);
+    ctx.bezierCurveTo(x + r * 0.8, y - r * 1.2, x + r * 1.7, y - r * 0.1, x, y + r);
+    ctx.fill();
+  }
 
-    ctx.fillStyle = 'rgba(127, 227, 255, 0.12)';
+  function draw(ctx, s) {
+    ctx.fillStyle = '#220a24';
+    ctx.fillRect(0, 0, A.W, A.H);
+    // The heart swells as a spike reaches the line.
+    const near = Math.min(...s.beats.map(b => Math.abs(b.x - GATE)), 60);
+    heart(ctx, A.W / 2, A.H * 0.4, 62 + (60 - near) * 0.5);
+
+    ctx.fillStyle = 'rgba(255, 209, 102, 0.12)';
     ctx.fillRect(GATE - GOOD, 40, GOOD * 2, A.H - 80);
-    ctx.fillStyle = 'rgba(127, 227, 255, 0.18)';
+    ctx.fillStyle = 'rgba(255, 209, 102, 0.2)';
     ctx.fillRect(GATE - PERFECT, 40, PERFECT * 2, A.H - 80);
-    ctx.fillStyle = '#7fe3ff';
+    ctx.fillStyle = '#ffd166';
     ctx.fillRect(GATE - 1, 40, 2, A.H - 80);
 
-    ctx.strokeStyle = s.streak >= 8 ? '#7fe3ff' : '#4cd679';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = s.streak >= 8 ? '#ffd166' : '#ff4f81';
+    ctx.lineWidth = 5;
     ctx.lineJoin = 'round';
     ctx.beginPath();
     trace(s.beats).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
@@ -110,13 +119,13 @@
 
     A.drawParticles(ctx, s.bits);
     if (s.note && s.note.life > 0) A.text(ctx, s.note.text, A.W / 2, 62, 20, s.note.color);
-    A.text(ctx, `${Math.round(60 / s.pace)} BPM`, A.W - 14, 22, 18, '#4cd679', 'right');
+    A.text(ctx, `${Math.round(60 / s.pace)} BPM`, A.W - 14, 22, 18, '#ff9ab5', 'right');
   }
 
   A.games.ecg = {
     id: 'ecg',
     title: 'ECG Rhythm',
-    icon: 'ecg',
+    icon: 'beat',
     hint: 'Tap or press space as each tall spike crosses the line.',
     intro: ['Tap as each spike', 'crosses the line'],
     create,

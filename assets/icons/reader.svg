@@ -1,10 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-  <rect x="2" y="4" width="44" height="40" rx="5" fill="#dfe2dc" stroke="#6b6e68"/>
-  <rect x="6" y="8" width="36" height="22" rx="2" fill="#04130f" stroke="#173562"/>
-  <path d="M7 22h5q3-6 6 0h3l2 3 3-14 3 15 2-4h2q4-7 7 0h1" fill="none" stroke="#4cd679" stroke-width="2" stroke-linejoin="round"/>
-  <g stroke="#1d3f73" fill="#4f8ef0">
-    <circle cx="13" cy="37" r="4"/>
-    <circle cx="24" cy="37" r="4"/>
-    <circle cx="35" cy="37" r="4"/>
-  </g>
+<rect x="13.5" y="3" width="21" height="21" rx="4" fill="#2f78e0" stroke="#1c2433" stroke-width="1.5"/>
+<text x="24" y="19" font-family="sans-serif" font-weight="700" font-size="15" text-anchor="middle" fill="#fff">P</text>
+<rect x="2" y="26" width="21" height="21" rx="4" fill="#e8305f" stroke="#1c2433" stroke-width="1.5"/>
+<text x="12.5" y="42" font-family="sans-serif" font-weight="700" font-size="15" text-anchor="middle" fill="#fff">Q</text>
+<rect x="25" y="26" width="21" height="21" rx="4" fill="#3aa335" stroke="#1c2433" stroke-width="1.5"/>
+<text x="35.5" y="42" font-family="sans-serif" font-weight="700" font-size="15" text-anchor="middle" fill="#fff">T</text>
 </svg>
