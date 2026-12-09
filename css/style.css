@@ -523,6 +523,12 @@ select { font: inherit; padding: 2px 4px; color: var(--text); background: var(--
 .explorer, .panel { height: var(--app-height, min(420px, calc(100dvh - 140px - var(--bezel) * 2))); }
 button { touch-action: manipulation; }
 
+/* ECG Reader: three big wave buttons under the screen, then the rhythm picker */
+.window-reader { --screen: max(280px, min(640px, calc(100vw - 20px - var(--bezel) * 2), calc((100dvh - 370px - var(--bezel) * 2) * 4 / 3))); }
+.window-reader .controls { order: -1; flex-wrap: nowrap; }
+.window-reader .controls .btn { flex: 1; justify-content: center; min-height: 52px; font-size: 20px; font-weight: 700; touch-action: none; user-select: none; }
+.window-reader .shop { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
 /* Phones, upright or on their side */
 @media (max-width: 699px), (max-height: 520px) {
   .window {
@@ -536,6 +542,7 @@ button { touch-action: manipulation; }
     border-radius: 0;
   }
   .window-defense { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 300px - var(--bezel) * 2) * 4 / 3)) !important; }
+  .window-reader { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 350px - var(--bezel) * 2) * 4 / 3)) !important; }
   .titlebar { cursor: default; padding: 3px 6px; }
   .tb { width: 36px; height: 34px; }
   .tb-max, .grip { display: none; }

@@ -105,6 +105,12 @@
         game.release(state, x, y);
       },
       button(id) {
+        // Some buttons set up a new game, such as picking a rhythm.
+        if (game.choose && game.choose(id)) {
+          onScore(game.score(state));
+          restart(false);
+          return;
+        }
         if (phase === 'over') return;
         if (phase !== 'playing') phase = 'playing';
         game.button(state, id);

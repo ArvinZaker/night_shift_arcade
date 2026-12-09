@@ -5,14 +5,14 @@
 
   const A = window.Arcade;
   const SCORES = 'night_shift_arcade_v2';
-  const GAMES = ['pagers', 'ecg', 'dash', 'defense', 'minesweeper'];
+  const GAMES = ['pagers', 'ecg', 'reader', 'dash', 'defense', 'minesweeper'];
   const ORDER = ['computer', 'browser', ...GAMES, 'control'];
   const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
   const WIFI = 'eduroam';
   const find = id => A.games[id] || A.apps[id];
   // Phones and short screens: windows fill the screen and cannot be moved.
   const compact = () => Boolean(window.matchMedia && window.matchMedia('(max-width: 699px), (max-height: 520px)').matches);
-  const BEST_LABEL = { pagers: 'Best', ecg: 'Best', dash: 'Best', defense: 'Best wave', minesweeper: 'Wins' };
+  const BEST_LABEL = { pagers: 'Best', ecg: 'Best', reader: 'Best', dash: 'Best', defense: 'Best wave', minesweeper: 'Wins' };
 
   const $ = selector => document.querySelector(selector);
   const desktop = $('#desktop');
@@ -206,10 +206,16 @@
       button.append(price);
     }
     button.addEventListener('click', e => {
-      view.play.button(spec.id);
+      // Timed buttons already fired on the way down. Keyboard clicks have no detail.
+      if (!spec.instant || !e.detail) view.play.button(spec.id);
       // After a mouse or touch press, give the keys back to the game.
       if (e.detail) view.canvas.focus({ preventScroll: true });
     });
+    if (spec.instant) {
+      button.addEventListener('pointerdown', e => {
+        if (!e.button) view.play.button(spec.id);
+      });
+    }
     if (spec.drag) button.addEventListener('pointerdown', e => dragTool(view, spec.id, e));
     return button;
   }

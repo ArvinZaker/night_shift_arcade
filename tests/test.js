@@ -7,10 +7,10 @@ require('../js/sprites.js');
 require('../js/drive.js');
 require('../js/crt.js');
 require('../js/glass.js');
-['pagers', 'ecg', 'dash', 'defense', 'minesweeper'].forEach(name => require(`../js/games/${name}.js`));
+['pagers', 'ecg', 'reader', 'dash', 'defense', 'minesweeper'].forEach(name => require(`../js/games/${name}.js`));
 
 const A = globalThis.Arcade;
-const { pagers, ecg, dash, defense, minesweeper } = A.games;
+const { pagers, ecg, reader, dash, defense, minesweeper } = A.games;
 const DT = 1 / 60;
 const MIX = ['spray', 'soap', 'bleach', 'uv', 'spray', 'steam'];
 const DRUG_MIX = ['antibiotic', 'soap', 'bleach', 'uv', 'antiviral', 'steam'];
@@ -91,6 +91,52 @@ const checks = {
     assert.ok(good.score > 5000);
     const mash = run(ecg, ecg.create(), 60, (s, f) => { if (f % 10 === 0) ecg.key(s, ' '); });
     assert.ok(mash < 3);
+  },
+
+  'reader: pressing each wave on time clears every rhythm'() {
+    for (const id of Object.keys(reader.RHYTHMS)) {
+      const s = reader.create(id);
+      run(reader, s, 90, state => {
+        for (const w of state.waves) {
+          if (!w.done && !w.optional && w.at - state.scrolled <= reader.GATE) reader.button(state, w.type);
+        }
+      });
+      assert.strictEqual(s.leads, 5, `${id}: ${s.note && s.note.text}`);
+      assert.ok(s.score > 1500, `${id} scored ${s.score}`);
+    }
+  },
+
+  'reader: each rhythm has the right waves'() {
+    const strip = id => {
+      const s = reader.create(id);
+      const waves = [...s.waves].sort((a, b) => a.at - b.at);
+      return { waves, types: waves.map(w => w.type) };
+    };
+    assert.ok(!strip('afib').types.includes('P'));
+    assert.match(strip('flutter').types.join(' '), /^P P QRS P P QRS/);
+    assert.deepStrictEqual([...new Set(strip('torsades').types)], ['QRS']);
+    assert.match(strip('mobitz1').types.join(' '), /^(P QRS T ){3}P$/);
+    const gaps = id => {
+      const { waves } = strip(id);
+      return waves.flatMap((w, i) => (w.type === 'P' && waves[i + 1] && waves[i + 1].type === 'QRS' ? [Math.round(waves[i + 1].at - w.at)] : []));
+    };
+    assert.deepStrictEqual(gaps('mobitz1').slice(0, 3), [36, 56, 72]);
+    assert.deepStrictEqual([...new Set(gaps('mobitz2'))], [36]);
+    assert.deepStrictEqual([...new Set(gaps('first'))], [64]);
+  },
+
+  'reader: wrong button costs a lead, picking a rhythm restarts'() {
+    const play = A.session(reader);
+    play.button('QRS');
+    assert.strictEqual(play.state.leads, 5, 'the starting press is free');
+    play.update(DT);
+    play.button('P');
+    assert.strictEqual(play.state.leads, 4);
+    play.button('torsades');
+    assert.deepStrictEqual([play.phase, play.state.pick, play.state.leads], ['ready', 'torsades', 5]);
+    play.restart();
+    assert.strictEqual(play.state.pick, 'torsades');
+    play.button('sinus');
   },
 
   'dash: always passable for a fast player, but not for a slow one'() {
