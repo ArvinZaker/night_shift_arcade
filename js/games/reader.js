@@ -1,5 +1,13 @@
-// ECG Reader: press P, QRS or T as that wave crosses the gate.
-// The strip is laid out at 200 px per second of ECG and scrolls slower than that.
+// ECG Reader: an arrhythmia simulator with a practice game.
+//
+// Wave shapes: the ECGSYN dynamical model, McSharry, Clifford, Tarassenko and
+// Smith, IEEE Trans Biomed Eng 2003;50:289-294 (parameter values from
+// physionet.org/content/ecgsyn). Each wave is driven on its own clock so that P
+// and QRS can come apart, as they do in heart block.
+// Fibrillation and flutter waves: the sawtooth model of Stridh and Sornmo 2001,
+// as written in the PhysioNet AF simulator by Petrenas and colleagues.
+// Rates and intervals: Life in the Fast Lane ECG Library.
+// The paper is drawn at 25 mm/s and 10 mm/mV: 200 px a second, 80 px a mV.
 (function (root) {
   'use strict';
 
@@ -9,126 +17,249 @@
   const PERFECT = 10;
   const GOOD = 26;
   const SECOND = 200;
-  const F_GAP = 40; // flutter waves, 300 a minute
+  const MV = 80;
+  const F_RATE = 5; // flutter waves a second, 300 a minute
   const MIX_EVERY = 13; // seconds of strip before Mix changes rhythm
 
-  const RHYTHMS = {
-    sinus: { name: 'Sinus', look: 'Every P is followed by a QRS and a T.' },
-    afib: { name: 'AFib', look: 'No P waves. QRS comes at irregular times.' },
-    flutter: { name: 'Flutter', look: 'Sawtooth. Press P at the two dips before each QRS. T is hidden.' },
-    first: { name: '1st degree', look: 'Long PR, the same on every beat.' },
-    mobitz1: { name: 'Mobitz I', look: 'PR gets longer until one QRS drops.' },
-    mobitz2: { name: 'Mobitz II', look: 'PR stays the same, then a QRS drops.' },
-    third: { name: '3rd degree', look: 'P and wide QRS run on separate clocks.' },
-    sss: { name: 'Sick sinus', look: 'Slow beats, fast runs and long pauses.' },
-    torsades: { name: 'Torsades', look: 'Fast wide QRS twisting around the line. No P or T.' },
-    mix: { name: 'Mix', look: 'The rhythm changes as you play.' }
+  // ---- ECGSYN ----
+
+  // P, Q, R, S, T: angle in degrees, size and width of each.
+  const THETA = [-70, -15, 0, 15, 100];
+  const SIZE = [1.2, -5, 30, -7.5, 0.75];
+  const WIDTH = [0.25, 0.1, 0.1, 0.1, 0.4];
+
+  // One of the five terms for a beat whose R is at `t`, at heart rate `hr`.
+  // The model's rate corrections are applied to its angle and width.
+  function term(i, t, hr, wide = 1, size = 1) {
+    const fact = Math.sqrt(hr / 60);
+    const angleFact = [Math.sqrt(fact), fact, 1, fact, Math.sqrt(fact)][i];
+    const w = (2 * Math.PI * hr) / 60;
+    const qrs = i > 0 && i < 4 ? wide : 1;
+    return {
+      t: t + (THETA[i] * Math.PI / 180 * angleFact * qrs) / w,
+      a: (SIZE[i] * size) / (qrs * qrs),
+      b: WIDTH[i] * fact * qrs,
+      w
+    };
+  }
+  const reach = e => (6 * e.b) / e.w;
+
+  // The model's z equation: dz/dt = -sum(a * dθ * exp(-dθ²/2b²)) - z
+  function slope(events, t, z) {
+    let sum = -z;
+    for (const e of events) {
+      const d = e.w * (t - e.t);
+      if (Math.abs(d) < 6 * e.b) sum -= e.a * d * Math.exp(-(d * d) / (2 * e.b * e.b));
+    }
+    return sum;
+  }
+
+  // The model scales its output to 1.6 mV from lowest to highest point.
+  const GAIN = (() => {
+    const beat = [0, 1, 2, 3, 4].map(i => term(i, 0.5, 60));
+    let z = 0;
+    let low = 0;
+    let high = 0;
+    for (let t = 0; t < 1; t += 0.001) {
+      z += slope(beat, t, z) * 0.001;
+      low = Math.min(low, z);
+      high = Math.max(high, z);
+    }
+    return 1.6 / (high - low);
+  })();
+
+  // ---- Fibrillation and flutter waves ----
+
+  // Three harmonics of a sawtooth, size `al` mV.
+  function saw(theta, al) {
+    let y = 0;
+    for (let i = 1; i <= 3; i++) y += (2 / (i * Math.PI)) * al * Math.sin(i * theta);
+    return y;
+  }
+
+  const BACKGROUND = {
+    // Fibrillation: 6 a second, wandering in rate and size.
+    afib(t) {
+      const theta = 2 * Math.PI * 6 * t + (0.25 / 0.2) * Math.sin(2 * Math.PI * 0.2 * t);
+      return -saw(theta, 0.08 + (0.08 / 3) * Math.sin(2 * Math.PI * 0.2 * t));
+    },
+    // Typical flutter in lead II: quick rise, slow fall.
+    flutter: t => saw(2 * Math.PI * F_RATE * t, 0.2)
   };
-  const LIST = Object.keys(RHYTHMS);
 
-  // Wave shapes as bumps: [offset, height, width]
-  const P = [[0, 15, 6]];
-  const QRS = [[-8, -12, 2.6], [0, 120, 3], [8, -28, 2.8]];
-  const WIDE = [[-14, -14, 6], [0, 105, 8], [17, -42, 8]];
-  const T = [[0, 30, 10]];
-  const T_DOWN = [[0, -28, 12]];
+  // Where the dip of a flutter wave sits within its cycle, in seconds.
+  const DIP = (() => {
+    let best = 0;
+    for (let t = 0; t < 1 / F_RATE; t += 0.001) {
+      if (BACKGROUND.flutter(t) < BACKGROUND.flutter(best)) best = t;
+    }
+    return best;
+  })();
 
-  let chosen = 'sinus';
+  // ---- Rhythms ----
 
-  const wave = (type, at, shape, optional) => ({ type, at, shape, optional, done: false, hit: false });
+  const wave = (type, t, events, optional) => ({ type, t, events, optional, done: false, hit: false });
+  const pWave = (t, pr, hr, optional) => {
+    // `t` is the time of the P peak.
+    const event = term(0, 0, hr);
+    event.t = t;
+    return wave('P', t, [event], optional);
+  };
+  const qrsWave = (t, hr, wide = 1) => wave('QRS', t, [1, 2, 3].map(i => term(i, t, hr, wide)));
+  const tWave = (t, hr, size = 1, later = 0) => {
+    const event = term(4, t, hr, 1, size);
+    event.t += later;
+    return wave('T', event.t, [event]);
+  };
+  // A conducted beat with its R at `r` and `pr` seconds from P to R.
+  const beat = (r, pr, hr) => [pWave(r - pr, pr, hr), qrsWave(r, hr), tWave(r, hr)];
 
-  // One normal beat around its R wave. `pr` is in seconds.
-  const beat = (r, pr) => [wave('P', r - pr * SECOND, P), wave('QRS', r, QRS), wave('T', r + 56, T)];
-
-  // Each returns the next stretch of strip: its length and waves, from 0.
+  // Each returns the next stretch of strip: seconds long, and its waves.
   const MAKE = {
-    sinus: () => ({ length: 172, waves: beat(60, 0.17) }),
-    first: () => ({ length: 196, waves: beat(90, 0.32) }),
-    afib() {
-      return { length: 104 + Math.floor(Math.random() * 100), waves: [wave('QRS', 30, QRS), wave('T', 86, T)] };
+    sinus(rate) {
+      return { length: 60 / rate, waves: beat(0.3, 0.17, rate) };
     },
-    flutter: () => ({ length: F_GAP * 3, waves: [wave('P', 20, []), wave('P', 60, []), wave('QRS', 100, QRS)] }),
-    mobitz1() {
-      const waves = [0.18, 0.28, 0.36].flatMap((pr, i) => beat(26 + i * 170 + pr * SECOND, pr));
-      waves.push(wave('P', 26 + 3 * 170, P));
-      return { length: 4 * 170, waves };
+    first(rate) {
+      return { length: 60 / rate, waves: beat(0.45, 0.3, rate) };
     },
-    mobitz2() {
+    afib(rate) {
+      const length = (60 / rate) * (0.65 + Math.random() * 0.7);
+      return { length, waves: [qrsWave(0.1, rate), tWave(0.1, rate)] };
+    },
+    flutter(ratio) {
+      const gap = 1 / F_RATE;
+      const rate = (60 * F_RATE) / ratio;
+      const waves = [];
+      for (let i = 0; i < ratio - 1; i++) waves.push(wave('P', DIP + i * gap, []));
+      waves.push(qrsWave(DIP + (ratio - 1) * gap, rate));
+      return { length: ratio * gap, waves };
+    },
+    // PR lengthens, most between the first two beats, then one QRS drops.
+    mobitz1(rate) {
+      const pp = 60 / rate;
+      const waves = [0.2, 0.3, 0.36].flatMap((pr, i) => beat(0.15 + i * pp + pr, pr, rate));
+      waves.push(pWave(0.15 + 3 * pp, 0.2, rate));
+      return { length: 4 * pp, waves };
+    },
+    mobitz2(rate) {
+      const pp = 60 / rate;
       const conducted = Math.random() < 0.5 ? 2 : 3;
       const waves = [];
-      for (let i = 0; i < conducted; i++) waves.push(...beat(62 + i * 170, 0.18));
-      waves.push(wave('P', 26 + conducted * 170, P));
-      return { length: (conducted + 1) * 170, waves };
+      for (let i = 0; i < conducted; i++) waves.push(...beat(0.32 + i * pp, 0.17, rate));
+      waves.push(pWave(0.15 + conducted * pp, 0.17, rate));
+      return { length: (conducted + 1) * pp, waves };
     },
-    third() {
-      // Seven P waves against three escape beats, so they drift apart.
-      const length = 7 * 150;
+    // Atria at 90, a wide escape rhythm below.
+    third(rate) {
+      const rr = 60 / rate;
+      const length = rr * 4;
       const waves = [];
-      for (let i = 0; i < 3; i++) {
-        const r = 120 + i * length / 3;
-        waves.push(wave('QRS', r, WIDE), wave('T', r + 84, T_DOWN));
+      for (let i = 0; i < 4; i++) {
+        const r = 0.5 + i * rr;
+        // The T of a wide beat is broad and points the other way.
+        waves.push(qrsWave(r, rate, 2.5), tWave(r, rate, -1, 0.08));
       }
-      const start = 20 + Math.random() * 60;
-      for (let i = 0; i < 7; i++) {
-        const at = start + i * 150;
+      const pp = 60 / 90;
+      for (let t = 0.1 + Math.random() * 0.4; t < length; t += pp) {
         // A P buried in a QRS cannot be seen, so missing it is free.
-        const hidden = waves.some(w => w.type === 'QRS' && Math.abs(w.at - at) < 24);
-        waves.push(wave('P', at, P, hidden));
+        const hidden = waves.some(w => w.type === 'QRS' && Math.abs(w.t - t) < 0.12);
+        waves.push(pWave(t, 0.17, 90, hidden));
       }
       return { length, waves };
     },
+    // Slow sinus beats, a pause over 3 seconds, a junctional run at 140.
     sss() {
-      const slow = [62, 322].flatMap(r => beat(r, 0.18));
-      const fast = [560, 660, 760, 860].flatMap(r => [wave('P', r - 32, P), wave('QRS', r, QRS), wave('T', r + 46, T)]);
-      // A long pause follows the fast run.
-      return { length: 1300, waves: [...slow, ...fast] };
+      const slow = [0.4, 1.9].flatMap(r => beat(r, 0.18, 40));
+      const run = [];
+      for (let i = 0; i < 5; i++) {
+        const r = 5.5 + (i * 60) / 140;
+        run.push(qrsWave(r, 140), tWave(r, 140));
+      }
+      return { length: 8, waves: [...slow, ...run] };
     },
+    // Wide beats at 200 whose size and direction wind around the line.
     torsades() {
+      const rr = 60 / 200;
       const waves = [];
       for (let i = 0; i < 12; i++) {
-        const turn = Math.sin((i + 0.5) * Math.PI / 6);
-        const size = Math.sign(turn) * (30 + 75 * Math.abs(turn));
-        waves.push(wave('QRS', 28 + i * 56, [[0, size, 9], [26, -size * 0.6, 11]]));
+        const turn = Math.sin(((i + 0.5) * Math.PI) / 6);
+        const size = Math.sign(turn) * (0.25 + 0.75 * Math.abs(turn));
+        const t = 0.1 + i * rr;
+        waves.push(wave('QRS', t, [term(2, t, 200, 3, size), term(3, t + 0.05, 200, 3, size * 2)]));
       }
-      return { length: 12 * 56, waves };
+      return { length: 12 * rr, waves };
     }
   };
 
-  // The wavy line under the waves, `x` px into its stretch.
-  const BACKGROUND = {
-    afib: x => 3.5 * Math.sin(x * 0.42) + 2.5 * Math.sin(x * 0.27 + 1) + 1.5 * Math.sin(x * 0.9),
-    // Sawtooth with its dips at 20, 60 and 100.
-    flutter(x) {
-      const p = (((x - 20) / F_GAP) % 1 + 1) % 1;
-      return p < 0.2 ? -17 + 170 * p : 17 - 42.5 * (p - 0.2);
-    }
+  // `step` is what Slower and Faster change: the rate, or the flutter ratio.
+  const RHYTHMS = {
+    sinus: { name: 'Sinus', look: 'Every P is followed by a QRS and a T.', rate: 70, step: [10, 40, 150] },
+    afib: { name: 'AFib', look: 'No P waves. QRS comes at irregular times.', rate: 110, step: [10, 50, 170] },
+    // A lower ratio is a faster pulse, so the step is negative.
+    flutter: { name: 'Flutter', look: 'Sawtooth at 300 a minute. The dips before each QRS count as P. T is hidden.', rate: 3, step: [-1, 2, 4] },
+    first: { name: '1st degree', look: 'PR over 200 ms, the same on every beat.', rate: 70, step: [10, 40, 120] },
+    mobitz1: { name: 'Mobitz I', look: 'PR gets longer until one QRS drops.', rate: 70, step: [10, 50, 100] },
+    mobitz2: { name: 'Mobitz II', look: 'PR stays the same, then a QRS drops.', rate: 70, step: [10, 50, 100] },
+    third: { name: '3rd degree', look: 'P and wide QRS run on separate clocks.', rate: 40, step: [5, 25, 60] },
+    sss: { name: 'Sick sinus', look: 'Slow beats, a pause over 3 seconds, then a fast run without P waves.' },
+    torsades: { name: 'Torsades', look: 'Fast wide QRS twisting around the line.' },
+    mix: { name: 'Mix', look: 'The rhythm changes as you go.' }
   };
+  const LIST = Object.keys(RHYTHMS);
 
+  let chosen = 'sinus';
+  let chosenMode = 'watch';
+  const rates = {};
+
+  const rateOf = id => rates[id] || RHYTHMS[id].rate;
+
+  // ---- The strip ----
+
+  // Lays out beats past `until` (px), then runs the model up to it.
   function extend(s, until) {
-    while (s.end < until) {
+    while (s.end < until + 2 * SECOND) {
       if (s.pick === 'mix' && s.end - s.since > MIX_EVERY * SECOND) {
         const others = LIST.filter(id => id !== 'mix' && id !== s.now);
         s.now = others[Math.floor(Math.random() * others.length)];
         s.since = s.end;
       }
-      const part = MAKE[s.now]();
+      const part = MAKE[s.now](rateOf(s.now));
+      const from = s.end / SECOND;
       for (const w of part.waves) {
-        w.at += s.end;
+        w.at = s.end + w.t * SECOND;
+        for (const e of w.events) {
+          e.t += from;
+          s.events.push(e);
+        }
         s.waves.push(w);
       }
-      s.parts.push({ from: s.end, to: s.end + part.length, rhythm: s.now });
-      s.end += part.length;
+      s.parts.push({ from: s.end, to: s.end + part.length * SECOND, rhythm: s.now });
+      s.end += part.length * SECOND;
+    }
+    let next = s.first + s.samples.length;
+    const step = 1 / (SECOND * 5);
+    for (; next < until; next++) {
+      const t = next / SECOND;
+      const near = s.events.filter(e => Math.abs(e.t - t) < reach(e) + 0.01);
+      for (let k = 0; k < 5; k++) s.z += slope(near, t + k * step, s.z) * step;
+      const part = s.parts.find(p => next >= p.from && next < p.to);
+      const under = part && BACKGROUND[part.rhythm];
+      s.samples.push(s.z * GAIN + (under ? under(t - part.from / SECOND) : 0));
     }
   }
 
-  function create(pick = chosen) {
+  // How much strip is on screen: one big row in practice, two small in the simulator.
+  const span = s => (s.mode === 'watch' ? A.W * 4 : A.W);
+
+  function create(pick = chosen, mode = chosenMode) {
     const now = pick === 'mix' ? 'sinus' : pick;
+    // In practice the strip starts flat, so the first wave arrives from the right.
+    const lead = mode === 'watch' ? 0 : A.W - 20;
     const s = {
-      pick, now, since: 0, score: 0, streak: 0, leads: 5, time: 0, rate: 0.45,
-      // The strip starts flat, so the first wave arrives from the right edge.
-      scrolled: 0, end: A.W - 20, waves: [], parts: [], bits: [], note: null
+      pick, mode, now, since: lead, score: 0, streak: 0, leads: 5, time: 0, rate: 0.45, frozen: false,
+      scrolled: 0, end: lead, waves: [], parts: [], events: [], samples: [], first: 0, z: 0, bits: [], note: null
     };
-    extend(s, A.W * 2);
+    extend(s, span(s) + 4);
     return s;
   }
 
@@ -144,10 +275,13 @@
   }
 
   function press(s, type) {
-    if (!s.time) return; // the press that starts the game is free
-    const here = s.waves
-      .filter(w => !w.done && Math.abs(w.at - s.scrolled - GATE) <= GOOD)
-      .sort((a, b) => Math.abs(a.at - s.scrolled - GATE) - Math.abs(b.at - s.scrolled - GATE));
+    if (type === 'freeze') {
+      s.frozen = !s.frozen;
+      return;
+    }
+    if (s.mode !== 'practice' || !s.time) return; // the press that starts the game is free
+    const off = w => Math.abs(w.at - s.scrolled - GATE);
+    const here = s.waves.filter(w => !w.done && off(w) <= GOOD).sort((a, b) => off(a) - off(b));
     const target = here.find(w => w.type === type);
     if (!target) {
       slip(s, here.length ? `THAT IS ${here[0].type}` : `NO ${type} HERE`);
@@ -155,7 +289,7 @@
     }
     target.done = target.hit = true;
     s.streak += 1;
-    const perfect = Math.abs(target.at - s.scrolled - GATE) <= PERFECT;
+    const perfect = off(target) <= PERFECT;
     const points = perfect ? 60 + s.streak * 4 : 30 + s.streak * 2;
     s.score += points;
     const color = perfect ? '#7fe3ff' : '#4cd679';
@@ -166,83 +300,145 @@
   }
 
   function update(s, dt) {
+    if (s.frozen) return;
     s.time += dt;
     if (s.note) s.note.life -= dt;
-    s.scrolled += s.rate * SECOND * dt;
-    extend(s, s.scrolled + A.W + 100);
-    for (const w of s.waves) {
-      if (!w.done && w.at - s.scrolled < GATE - GOOD) {
-        w.done = true;
-        if (!w.optional) slip(s, `MISSED ${w.type}`);
+    // The simulator runs in real time.
+    s.scrolled += (s.mode === 'watch' ? 1 : s.rate) * SECOND * dt;
+    extend(s, s.scrolled + span(s) + 4);
+    if (s.mode === 'practice') {
+      for (const w of s.waves) {
+        if (!w.done && w.at - s.scrolled < GATE - GOOD) {
+          w.done = true;
+          if (!w.optional) slip(s, `MISSED ${w.type}`);
+        }
       }
     }
+    const gone = Math.floor(s.scrolled) - 60 - s.first;
+    if (gone > 0) {
+      s.samples.splice(0, gone);
+      s.first += gone;
+    }
     s.waves = s.waves.filter(w => w.at - s.scrolled > -60);
-    s.parts = s.parts.filter(p => p.to > s.scrolled);
+    s.parts = s.parts.filter(p => p.to > s.scrolled - 60);
+    s.events = s.events.filter(e => e.t + reach(e) > s.scrolled / SECOND - 0.5);
     A.moveParticles(s.bits, dt);
   }
 
-  // Height of the line at one spot on the strip.
-  function height(s, u) {
-    const part = s.parts.find(p => u >= p.from && u < p.to);
-    let h = part && BACKGROUND[part.rhythm] ? BACKGROUND[part.rhythm](u - part.from) : 0;
-    for (const w of s.waves) {
-      if (Math.abs(u - w.at) > 60) continue;
-      for (const [at, size, width] of w.shape) h += size * Math.exp(-(((u - w.at - at) / width) ** 2));
-    }
-    return h;
+  // Millivolts at one spot on the strip.
+  const volts = (s, u) => s.samples[Math.round(u) - s.first] || 0;
+
+  const rhythmAt = (s, u) => (s.parts.find(p => u >= p.from && u < p.to) || { rhythm: s.now }).rhythm;
+
+  // Beats a minute over the last stretch of the strip.
+  function pulse(s) {
+    const upTo = s.scrolled + (s.mode === 'watch' ? span(s) : GATE + A.W);
+    const times = s.waves.filter(w => w.type === 'QRS' && w.at <= upTo).slice(-8).map(w => w.at);
+    if (times.length < 2) return null;
+    return Math.round((60 * SECOND * (times.length - 1)) / (times[times.length - 1] - times[0]));
   }
 
-  // The rhythm under the gate, which Mix announces as it arrives.
-  function current(s) {
-    const part = s.parts.find(p => s.scrolled + GATE >= p.from && s.scrolled + GATE < p.to);
-    return part ? part.rhythm : (s.parts[0] || { rhythm: s.now }).rhythm;
-  }
-
-  function draw(ctx, s) {
+  // ECG paper: a faint line each mm and a stronger one each 5 mm.
+  function paper(ctx, mm) {
     ctx.fillStyle = '#04130f';
     ctx.fillRect(0, 0, A.W, A.H);
-    ctx.fillStyle = 'rgba(76, 214, 121, 0.13)';
-    for (let x = 0; x < A.W; x += 24) ctx.fillRect(x, 0, 1, A.H);
-    for (let y = 0; y < A.H; y += 24) ctx.fillRect(0, y, A.W, 1);
+    for (const [every, alpha] of [[mm, 0.07], [mm * 5, 0.2]]) {
+      ctx.fillStyle = `rgba(76, 214, 121, ${alpha})`;
+      for (let x = 0; x < A.W; x += every) ctx.fillRect(x, 0, 1, A.H);
+      for (let y = 0; y < A.H; y += every) ctx.fillRect(0, y, A.W, 1);
+    }
+  }
 
-    ctx.fillStyle = 'rgba(127, 227, 255, 0.12)';
-    ctx.fillRect(GATE - GOOD, 66, GOOD * 2, A.H - 90);
-    ctx.fillStyle = 'rgba(127, 227, 255, 0.18)';
-    ctx.fillRect(GATE - PERFECT, 66, PERFECT * 2, A.H - 90);
-    ctx.fillStyle = '#7fe3ff';
-    ctx.fillRect(GATE - 1, 66, 2, A.H - 90);
-
-    ctx.strokeStyle = s.streak >= 12 ? '#7fe3ff' : '#4cd679';
-    ctx.lineWidth = 2.5;
-    ctx.lineJoin = 'round';
+  // One row of trace from strip position `from`, drawn at `zoom`.
+  function line(ctx, s, from, base, zoom) {
     ctx.beginPath();
-    for (let x = 0; x <= A.W; x += 2) {
-      const y = BASE - height(s, x + s.scrolled);
+    for (let x = 0; x <= A.W; x++) {
+      // When shrunk, keep the sharpest sample under this pixel so R keeps its height.
+      const u = from + x / zoom;
+      let v = volts(s, u);
+      for (let k = 1; k < 1 / zoom; k++) {
+        const next = volts(s, u + k);
+        if (Math.abs(next) > Math.abs(v)) v = next;
+      }
+      const y = base - v * MV * zoom;
       if (x) ctx.lineTo(x, y);
       else ctx.moveTo(x, y);
     }
     ctx.stroke();
+  }
 
-    // Name each wave once it is answered: green when hit, pink when missed.
-    for (const w of s.waves) {
-      if (w.done && (w.hit || !w.optional)) {
-        A.text(ctx, w.type, w.at - s.scrolled, A.H - 36, 12, w.hit ? '#4cd679' : '#ff8ac4');
+  function draw(ctx, s) {
+    const watch = s.mode === 'watch';
+    paper(ctx, watch ? 4 : 8);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = s.streak >= 12 ? '#7fe3ff' : '#4cd679';
+
+    if (watch) {
+      // Two rows of 4.8 seconds each, the lower one newer.
+      ctx.lineWidth = 1.8;
+      [150, 290].forEach((base, row) => {
+        const from = s.scrolled + row * A.W * 2;
+        line(ctx, s, from, base, 0.5);
+        for (const w of s.waves) {
+          const x = (w.at - from) / 2;
+          if (!w.optional && x >= 0 && x < A.W) A.text(ctx, w.type, x, base + (w.type === 'P' ? 38 : w.type === 'T' ? 50 : 44), 9, '#7fe3ff');
+        }
+      });
+    } else {
+      ctx.fillStyle = 'rgba(127, 227, 255, 0.12)';
+      ctx.fillRect(GATE - GOOD, 66, GOOD * 2, A.H - 90);
+      ctx.fillStyle = 'rgba(127, 227, 255, 0.18)';
+      ctx.fillRect(GATE - PERFECT, 66, PERFECT * 2, A.H - 90);
+      ctx.fillStyle = '#7fe3ff';
+      ctx.fillRect(GATE - 1, 66, 2, A.H - 90);
+      ctx.lineWidth = 2.5;
+      line(ctx, s, s.scrolled, BASE, 1);
+      // Name each wave once it is answered: green when hit, pink when missed.
+      for (const w of s.waves) {
+        if (w.done && (w.hit || !w.optional)) {
+          A.text(ctx, w.type, w.at - s.scrolled, A.H - 36, 12, w.hit ? '#4cd679' : '#ff8ac4');
+        }
       }
     }
 
     A.drawParticles(ctx, s.bits);
-    A.text(ctx, RHYTHMS[current(s)].name.toUpperCase(), 14, 22, 18, '#4cd679', 'left');
+    const id = rhythmAt(s, s.scrolled + (watch ? span(s) - 2 : GATE));
+    A.text(ctx, RHYTHMS[id].name.toUpperCase(), 14, 22, 18, '#4cd679', 'left');
+    const bpm = pulse(s);
+    if (watch && bpm) A.text(ctx, `HR ${bpm}`, A.W - 14, 22, 18, '#4cd679', 'right');
+    if (watch) A.text(ctx, '25 mm/s  10 mm/mV', A.W - 14, A.H - 12, 11, '#4cd679', 'right');
     if (s.note && s.note.life > 0) A.text(ctx, s.note.text, A.W / 2, 50, 18, s.note.color);
   }
 
-  const KEYS = { p: 'P', q: 'QRS', r: 'QRS', ' ': 'QRS', t: 'T' };
+  const KEYS = { p: 'P', q: 'QRS', r: 'QRS', ' ': 'QRS', t: 'T', f: 'freeze' };
+
+  // Rhythm, mode and rate buttons. Each starts a fresh strip.
+  function choose(id) {
+    if (RHYTHMS[id]) {
+      chosen = id;
+    } else if (id === 'watch' || id === 'practice') {
+      chosenMode = id;
+    } else if (id === 'slower' || id === 'faster') {
+      const rule = RHYTHMS[chosen].step;
+      if (rule) {
+        const [step, low, high] = rule;
+        const next = rateOf(chosen) + (id === 'faster' ? step : -step);
+        rates[chosen] = Math.max(low, Math.min(high, next));
+      }
+    } else {
+      return false;
+    }
+    return true;
+  }
 
   A.games.reader = {
     id: 'reader',
     title: 'ECG Reader',
     icon: 'reader',
-    hint: 'Keys: P, Q (or space) and T.',
+    hint: 'Practice keys: P, Q (or space), T. F freezes the simulator. Waves: ECGSYN (McSharry 2003) and Stridh and Sörnmo 2001.',
     intro: ['Press P, QRS or T as each', 'wave crosses the line'],
+    // The simulator runs at once; practice waits to be started.
+    get autoStart() { return chosenMode === 'watch'; },
     create,
     update,
     draw,
@@ -251,23 +447,26 @@
     },
     buttons: s => [
       ...LIST.map(id => ({ id, label: RHYTHMS[id].name, row: 'shop', pressed: s.pick === id })),
-      ...['P', 'QRS', 'T'].map(label => ({ id: label, label, instant: true }))
+      { id: 'watch', label: 'Simulator', row: 'shop', pressed: s.mode === 'watch' },
+      { id: 'practice', label: 'Practice', row: 'shop', pressed: s.mode === 'practice' },
+      { id: 'slower', label: 'Slower', row: 'shop', disabled: !RHYTHMS[s.pick].step },
+      { id: 'faster', label: 'Faster', row: 'shop', disabled: !RHYTHMS[s.pick].step },
+      ...(s.mode === 'watch'
+        ? [{ id: 'freeze', label: 'Freeze', pressed: s.frozen }]
+        : ['P', 'QRS', 'T'].map(label => ({ id: label, label, instant: true })))
     ],
     button: press,
-    // Picking a rhythm starts a fresh strip.
-    choose(id) {
-      if (!RHYTHMS[id]) return false;
-      chosen = id;
-      return true;
-    },
-    info: s => RHYTHMS[s.pick].look,
+    choose,
+    info: s => (s.pick === 'flutter' ? `${rateOf('flutter')}:1 block. ` : '') + RHYTHMS[s.pick].look,
     isOver: s => s.leads <= 0,
     score: s => s.score,
-    hud: s => `Score ${s.score}   Streak ${s.streak}   Leads ${Math.max(0, s.leads)}/5`,
+    hud: s => (s.mode === 'watch' ? 'Simulator' : `Score ${s.score}   Streak ${s.streak}   Leads ${Math.max(0, s.leads)}/5`),
     overTitle: () => 'LEADS FELL OFF',
     overLine: s => `Final score ${s.score}`,
     RHYTHMS,
     GATE,
-    PERFECT
+    PERFECT,
+    volts,
+    pulse
   };
 })(typeof window !== 'undefined' ? window : globalThis);

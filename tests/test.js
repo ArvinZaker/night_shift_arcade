@@ -95,7 +95,7 @@ const checks = {
 
   'reader: pressing each wave on time clears every rhythm'() {
     for (const id of Object.keys(reader.RHYTHMS)) {
-      const s = reader.create(id);
+      const s = reader.create(id, 'practice');
       run(reader, s, 90, state => {
         for (const w of state.waves) {
           if (!w.done && !w.optional && w.at - state.scrolled <= reader.GATE) reader.button(state, w.type);
@@ -106,27 +106,50 @@ const checks = {
     }
   },
 
-  'reader: each rhythm has the right waves'() {
+  'reader: each rhythm has the right waves, intervals and rate'() {
     const strip = id => {
-      const s = reader.create(id);
+      const s = reader.create(id, 'watch');
       const waves = [...s.waves].sort((a, b) => a.at - b.at);
-      return { waves, types: waves.map(w => w.type) };
+      return { s, waves, types: waves.map(w => w.type) };
     };
     assert.ok(!strip('afib').types.includes('P'));
     assert.match(strip('flutter').types.join(' '), /^P P QRS P P QRS/);
     assert.deepStrictEqual([...new Set(strip('torsades').types)], ['QRS']);
-    assert.match(strip('mobitz1').types.join(' '), /^(P QRS T ){3}P$/);
+    assert.match(strip('mobitz1').types.join(' '), /^(P QRS T ){3}P P QRS/);
+    // Milliseconds from each P to the QRS it conducts.
     const gaps = id => {
       const { waves } = strip(id);
-      return waves.flatMap((w, i) => (w.type === 'P' && waves[i + 1] && waves[i + 1].type === 'QRS' ? [Math.round(waves[i + 1].at - w.at)] : []));
+      return waves.flatMap((w, i) => (w.type === 'P' && waves[i + 1] && waves[i + 1].type === 'QRS' ? [Math.round((waves[i + 1].at - w.at) * 5)] : []));
     };
-    assert.deepStrictEqual(gaps('mobitz1').slice(0, 3), [36, 56, 72]);
-    assert.deepStrictEqual([...new Set(gaps('mobitz2'))], [36]);
-    assert.deepStrictEqual([...new Set(gaps('first'))], [64]);
+    assert.deepStrictEqual(gaps('mobitz1').slice(0, 3), [200, 300, 360]);
+    assert.deepStrictEqual([...new Set(gaps('mobitz2'))], [170]);
+    assert.deepStrictEqual([...new Set(gaps('first'))], [300]);
+    assert.strictEqual(reader.pulse(strip('sinus').s), 70);
+    assert.strictEqual(reader.pulse(strip('flutter').s), 100);
+    assert.strictEqual(reader.pulse(strip('third').s), 40);
+    // The R wave the model draws is about 1.2 mV, and the trace stays finite.
+    const { s, waves } = strip('sinus');
+    const r = waves.find(w => w.type === 'QRS');
+    const peak = Math.max(...[-3, -2, -1, 0, 1, 2, 3].map(d => reader.volts(s, r.at + d)));
+    assert.ok(peak > 0.9 && peak < 1.4, `R is ${peak.toFixed(2)} mV`);
+    assert.ok(s.samples.every(Number.isFinite));
   },
 
-  'reader: wrong button costs a lead, picking a rhythm restarts'() {
+  'reader: simulator runs without lives; practice counts them'() {
     const play = A.session(reader);
+    assert.strictEqual(play.phase, 'playing');
+    for (let i = 0; i < 600; i++) play.update(DT);
+    assert.strictEqual(play.state.leads, 5);
+    play.button('freeze');
+    const at = play.state.scrolled;
+    play.update(DT);
+    assert.strictEqual(play.state.scrolled, at);
+    play.button('faster');
+    for (let i = 0; i < 60; i++) play.update(DT);
+    assert.strictEqual(reader.pulse(play.state), 80);
+    play.button('slower');
+    play.button('practice');
+    assert.strictEqual(play.phase, 'ready');
     play.button('QRS');
     assert.strictEqual(play.state.leads, 5, 'the starting press is free');
     play.update(DT);
@@ -134,9 +157,8 @@ const checks = {
     assert.strictEqual(play.state.leads, 4);
     play.button('torsades');
     assert.deepStrictEqual([play.phase, play.state.pick, play.state.leads], ['ready', 'torsades', 5]);
-    play.restart();
-    assert.strictEqual(play.state.pick, 'torsades');
     play.button('sinus');
+    play.button('watch');
   },
 
   'dash: always passable for a fast player, but not for a slow one'() {
