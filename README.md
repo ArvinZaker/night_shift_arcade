@@ -11,8 +11,7 @@ Live: https://arvinzaker.github.io/night_shift_arcade/
 |---|---|---|
 | Pager Rush | `js/games/pagers.js` | Answer each page once it reaches the lit zone. |
 | ECG Rhythm | `js/games/ecg.js` | Tap as each spike crosses the line. |
-| Arrhythmia Simulator | `js/games/reader.js` | Watch sinus rhythm, AFib, flutter, 1st, Mobitz I, Mobitz II and 3rd degree block, sick sinus, torsades or a mix. |
-| PQRST Tap | `js/games/reader.js` | Press P, QRS and T on the line in any of those rhythms. Keys A S D, P Q T or 1 2 3. |
+| Arrhythmia Simulator | `js/games/reader.js` | Watch sinus rhythm, AFib, flutter, 1st, Mobitz I, Mobitz II and 3rd degree block, sick sinus, torsades or a mix. **Play it** opens a game: press P, QRS and T on the line, with keys A S D, P Q T or 1 2 3. |
 | Night Hallway Dash | `js/games/dash.js` | Slip between carts and wet floor signs. |
 | Germ Defense | `js/games/defense.js` | Keep germs out of the ward for 20 waves. Bacteria, spores, viruses, prions and superbugs each resist different tools, and each kind of germ grows resistant to drugs the more it is hit. |
 | Biohazard Sweeper | `js/games/minesweeper.js` | Open every square without a germ. |

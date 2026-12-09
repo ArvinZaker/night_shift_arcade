@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
-<rect x="13.5" y="3" width="21" height="21" rx="4" fill="#2f78e0" stroke="#1c2433" stroke-width="1.5"/>
-<text x="24" y="19" font-family="sans-serif" font-weight="700" font-size="15" text-anchor="middle" fill="#fff">P</text>
-<rect x="2" y="26" width="21" height="21" rx="4" fill="#e8305f" stroke="#1c2433" stroke-width="1.5"/>
-<text x="12.5" y="42" font-family="sans-serif" font-weight="700" font-size="15" text-anchor="middle" fill="#fff">Q</text>
-<rect x="25" y="26" width="21" height="21" rx="4" fill="#3aa335" stroke="#1c2433" stroke-width="1.5"/>
-<text x="35.5" y="42" font-family="sans-serif" font-weight="700" font-size="15" text-anchor="middle" fill="#fff">T</text>
-</svg>

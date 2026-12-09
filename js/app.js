@@ -5,7 +5,7 @@
 
   const A = window.Arcade;
   const SCORES = 'night_shift_arcade_v2';
-  const GAMES = ['pagers', 'ecg', 'simulator', 'reader', 'dash', 'defense', 'minesweeper'];
+  const GAMES = ['pagers', 'ecg', 'simulator', 'dash', 'defense', 'minesweeper'];
   const ORDER = ['computer', 'notepad', 'browser', ...GAMES, 'control'];
   const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
   const WIFI = 'eduroam';

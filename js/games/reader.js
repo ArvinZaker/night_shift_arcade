@@ -1,4 +1,4 @@
-// Arrhythmia Simulator and PQRST Tap, two games on one ECG engine.
+// Arrhythmia Simulator, and the game its Play it button opens.
 //
 // Wave shapes: the ECGSYN dynamical model, McSharry, Clifford, Tarassenko and
 // Smith, IEEE Trans Biomed Eng 2003;50:289-294 (parameter values from
@@ -474,8 +474,8 @@
   A.games.reader = {
     ...shared,
     id: 'reader',
-    title: 'PQRST Tap',
-    icon: 'reader',
+    title: 'Arrhythmia Game',
+    icon: 'simulator',
     hint: 'Keys: A S D, P Q T or 1 2 3 for P, QRS and T.',
     intro: ['Press P, QRS or T as each', 'wave crosses the line'],
     create: (pick = chosen.practice) => create(pick, 'practice'),
