@@ -91,13 +91,15 @@
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
   }
 
-  function create(map = Math.floor(Math.random() * MAPS.length)) {
+  // With no map given, the player gets the map screen before the game starts.
+  function create(map, setup = map === undefined) {
+    if (map === undefined) map = Math.floor(Math.random() * MAPS.length);
     const path = curve(MAPS[map]);
     const s = {
       path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
       queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
       choice: null, picked: null, ghost: null, moving: null, held: null, resistance: {}, next: FIRST_BREAK, speed: 1,
-      cards: [], seen: new Set()
+      cards: [], seen: new Set(), map, setup
     };
     announce(s);
     return s;
@@ -272,7 +274,7 @@
 
   // Fast forward runs the same small step several times, so nothing is skipped.
   function update(s, dt) {
-    for (let i = 0; i < s.speed && s.clean > 0 && !s.cards.length; i++) tick(s, dt);
+    for (let i = 0; i < s.speed && s.clean > 0 && !s.cards.length && !s.setup; i++) tick(s, dt);
   }
 
   function tick(s, dt) {
@@ -480,6 +482,12 @@
       ctx.globalAlpha = 1;
     }
 
+    if (s.setup) {
+      ctx.fillStyle = 'rgba(8, 14, 34, 0.82)';
+      ctx.fillRect(100, 6, A.W - 200, 30);
+      A.text(ctx, `MAP ${s.map + 1} OF ${MAPS.length}`, A.W / 2, 22, 17, '#ffd447');
+      return;
+    }
     if (s.banner && s.banner.life > 0) {
       ctx.fillStyle = 'rgba(8, 14, 34, 0.82)';
       ctx.fillRect(60, 6, A.W - 120, 30);
@@ -521,7 +529,7 @@
 
   // Dragging a placed tool: grab it, carry it, drop it.
   function grab(s, x, y) {
-    if (s.cards.length || s.choice || s.moving) return false;
+    if (s.setup || s.cards.length || s.choice || s.moving) return false;
     const tool = toolAt(s, x, y);
     if (!tool) return false;
     s.held = { tool, x: tool.x, y: tool.y, moved: false };
@@ -541,6 +549,7 @@
 
   function tap(s, x, y) {
     s.ghost = null;
+    if (s.setup) return;
     if (s.cards.length) {
       s.cards.shift();
       return;
@@ -572,6 +581,7 @@
 
   // The line under the screen: what is selected and what it does.
   function info(s) {
+    if (s.setup) return 'Choose a map, then press Play.';
     if (s.cards.length) return 'Read the card, then tap the screen.';
     if (s.moving) return 'Tap the new spot. Moving is free.';
     if (s.picked) {
@@ -585,6 +595,9 @@
   }
 
   function buttons(s) {
+    if (s.setup) {
+      return [{ id: 'map', label: 'Change map' }, { id: 'start', label: 'Play', primary: true }];
+    }
     const reading = s.cards.length > 0;
     const list = ORDER.map((type, i) => ({
       id: type,
@@ -609,6 +622,11 @@
   }
 
   function button(s, id) {
+    if (s.setup) {
+      if (id === 'map') Object.assign(s, create((s.map + 1) % MAPS.length, true));
+      if (id === 'start') s.setup = false;
+      return;
+    }
     if (s.cards.length && id !== 'speed') return;
     // "drag:x" always selects; a plain press on a selected tool lets go of it.
     const type = id.replace('drag:', '');
@@ -655,7 +673,10 @@
       s.ghost = x === null || !s.choice || s.cards.length || toolAt(s, x, y) ? null : { x, y };
     },
     key(s, key) {
-      if (s.cards.length && (key === ' ' || key === 'Enter')) s.cards.shift();
+      if (s.setup) {
+        if (key === ' ' || key === 'Enter') button(s, 'start');
+        if (key === 'ArrowLeft' || key === 'ArrowRight') button(s, 'map');
+      } else if (s.cards.length && (key === ' ' || key === 'Enter')) s.cards.shift();
       else if (key === 'Escape') deselect(s);
       else if (key >= '1' && key <= '7') button(s, ORDER[Number(key) - 1]);
       else if (key === ' ') sendWave(s);

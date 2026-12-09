@@ -69,7 +69,7 @@ const checks = {
     const s = pagers.create();
     const lasted = run(pagers, s, 120, (state, f) => {
       if (f % 15) return; // four answers a second at most
-      const due = state.pages.filter(p => p.y >= pagers.ZONE_TOP && !p.coffee).sort((a, b) => b.y - a.y)[0];
+      const due = state.pages.filter(p => p.y >= pagers.zone(state) && !p.coffee).sort((a, b) => b.y - a.y)[0];
       if (due) pagers.key(state, String(due.lane + 1));
     });
     assert.ok(lasted >= 119, `careful player lasted only ${lasted.toFixed(0)} s`);
@@ -237,6 +237,24 @@ const checks = {
     }
     reader.choose('sinus');
     simulator.choose('sinus');
+  },
+
+  'pagers: the lit zone shrinks level by level'() {
+    const zones = [0, 30, 60, 90, 120, 600].map(time => pagers.zone({ time }));
+    assert.deepStrictEqual(zones, [168, 182, 196, 210, 224, 234]);
+  },
+
+  'defense: pick a map, then Play brings the first germ card'() {
+    const play = A.session(defense);
+    const s = play.state;
+    assert.ok(s.setup);
+    for (let i = 0; i < 600; i++) play.update(DT);
+    assert.strictEqual(s.wave, 0);
+    const map = s.map;
+    play.button('map');
+    assert.strictEqual(s.map, (map + 1) % defense.MAPS.length);
+    play.button('start');
+    assert.ok(!s.setup && s.cards.length > 0);
   },
 
   'dash: always passable for a fast player, but not for a slow one'() {

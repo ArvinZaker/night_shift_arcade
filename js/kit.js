@@ -87,6 +87,9 @@
         phase = 'paused';
         onScore(game.score(state));
       },
+      resume() {
+        if (phase === 'paused') phase = 'playing';
+      },
       key(name) {
         if (!wake() && game.key) game.key(state, name);
       },

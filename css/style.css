@@ -523,6 +523,23 @@ select { font: inherit; padding: 2px 4px; color: var(--text); background: var(--
 .explorer, .panel { height: var(--app-height, min(420px, calc(100dvh - 140px - var(--bezel) * 2))); }
 button { touch-action: manipulation; }
 
+/* The guide over a game */
+.guide { position: absolute; inset: 31px 0 0; z-index: 3; display: flex; flex-direction: column; gap: 10px; padding: 10px; background: var(--face); overflow: auto; }
+.guide-tabs { flex-wrap: nowrap; }
+.guide-tabs .btn { flex: 1; justify-content: center; }
+.guide-body { flex: 1; min-height: 0; overflow: auto; font-size: 14px; }
+.guide > .primary { align-self: center; justify-content: center; min-width: 160px; }
+.steps { counter-reset: step; list-style: none; padding: 0; display: grid; gap: 8px; }
+.steps li { counter-increment: step; display: flex; gap: 10px; align-items: center; padding: 10px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px; }
+.steps li::before { content: counter(step); flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: #ffffff; background: var(--accent); font-weight: 700; }
+.pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 5px; }
+.about { margin-top: 10px; padding: 10px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px; }
+.controls-list { display: grid; grid-template-columns: auto 1fr; gap: 10px 14px; align-items: center; }
+.controls-list dd { margin: 0; }
+kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7px; font: 700 12px "JetBrains Mono", monospace; text-align: center; background: var(--inset); border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 5px; }
+.refs { display: grid; gap: 10px; padding-left: 18px; }
+.refs a { color: var(--accent); }
+
 /* Resizing: drag an edge or the corner */
 .edge { position: absolute; z-index: 1; touch-action: none; }
 .edge-right { top: 34px; right: 0; bottom: 18px; width: 7px; cursor: ew-resize; }

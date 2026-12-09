@@ -16,11 +16,15 @@
   const DESK = 304;
   const JAM = 0.9;
   const LIMIT = 3;
+  const LEVEL_TIME = 25; // seconds
+  // Each level has a shorter lit zone, down to half of the first.
+  const level = s => 1 + Math.floor(s.time / LEVEL_TIME);
+  const zone = s => ZONE_TOP + Math.min(66, (level(s) - 1) * 14);
 
   const laneAt = x => Math.max(0, Math.min(3, Math.floor(x / COL)));
 
   function create() {
-    return { score: 0, streak: 0, missed: 0, lane: 1, pages: [], notes: [], bits: [], wait: 0.4, time: 0, slow: 0, jam: 0 };
+    return { score: 0, streak: 0, missed: 0, lane: 1, pages: [], notes: [], bits: [], wait: 0.4, time: 0, slow: 0, jam: 0, shown: 1 };
   }
 
   function spawn(s) {
@@ -29,7 +33,7 @@
     s.pages.push({
       lane: Math.floor(Math.random() * 4),
       y: 40,
-      speed: 58 + Math.min(90, s.time * 1.3) + (stat ? 24 : 0),
+      speed: 58 + Math.min(90, s.time * 1.3) + Math.min(24, (level(s) - 1) * 6) + (stat ? 24 : 0),
       label: coffee ? 'COFFEE' : LABELS[Math.floor(Math.random() * LABELS.length)],
       coffee,
       stat
@@ -45,7 +49,7 @@
     if (s.jam > 0) return;
     let best = null;
     for (const p of s.pages) {
-      if (p.lane === lane && p.y >= ZONE_TOP && (!best || p.y > best.y)) best = p;
+      if (p.lane === lane && p.y >= zone(s) && (!best || p.y > best.y)) best = p;
     }
     if (!best) {
       s.jam = JAM;
@@ -72,6 +76,12 @@
 
   function update(s, dt) {
     s.time += dt;
+    if (level(s) > s.shown) {
+      s.shown = level(s);
+      note(s, 1, 120, `LEVEL ${s.shown}`, '#ffd447');
+      note(s, 2, 120, 'FASTER', '#ffd447');
+      A.sfx('power');
+    }
     s.slow -= dt;
     s.jam -= dt;
     s.wait -= dt;
@@ -108,17 +118,17 @@
       ctx.fillStyle = i === s.lane ? '#162146' : '#0f1734';
       ctx.fillRect(x + 2, 2, COL - 4, A.H - 4);
       ctx.fillStyle = 'rgba(127, 227, 255, 0.09)';
-      ctx.fillRect(x + 2, ZONE_TOP, COL - 4, DESK - ZONE_TOP);
+      ctx.fillRect(x + 2, zone(s), COL - 4, DESK - zone(s));
       A.text(ctx, `${i + 1} ${ward.name}`, x + COL / 2, 18, 16, ward.color);
     });
     ctx.fillStyle = '#7fe3ff';
-    ctx.fillRect(0, ZONE_TOP, A.W, 2);
+    ctx.fillRect(0, zone(s), A.W, 2);
     ctx.fillStyle = '#ff8ac4';
     ctx.fillRect(0, DESK, A.W, 3);
 
     for (const p of s.pages) {
       const x = p.lane * COL + COL / 2;
-      const ready = p.y >= ZONE_TOP;
+      const ready = p.y >= zone(s);
       ctx.fillStyle = p.coffee ? '#5a3c18' : p.stat ? '#6b1735' : '#24335c';
       ctx.fillRect(x - 54, p.y - 16, 108, 32);
       ctx.strokeStyle = ready ? '#ffffff' : WARDS[p.lane].color;
@@ -155,9 +165,10 @@
     tap: (s, x) => answer(s, laneAt(x)),
     isOver: s => s.missed >= LIMIT,
     score: s => s.score,
-    hud: s => `Score ${s.score}   Streak ${s.streak}   Overdue ${s.missed}/${LIMIT}`,
+    hud: s => `Level ${level(s)}   Score ${s.score}   Streak ${s.streak}   Overdue ${s.missed}/${LIMIT}`,
     overTitle: () => 'PAGER OVERLOAD',
     overLine: s => `Final score ${s.score}`,
-    ZONE_TOP
+    ZONE_TOP,
+    zone
   };
 })(typeof window !== 'undefined' ? window : globalThis);

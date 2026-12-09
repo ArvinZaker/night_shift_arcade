@@ -62,6 +62,7 @@
     el.innerHTML = `
       <header class="titlebar">
         <h2></h2>
+        <button type="button" class="tb tb-info" title="How to play" aria-label="How to play">i</button>
         <button type="button" class="tb tb-restart" title="Restart" aria-label="Restart">↻</button>
         <button type="button" class="tb tb-min" title="Minimize" aria-label="Minimize">_</button>
         <button type="button" class="tb tb-max" title="Maximize" aria-label="Maximize" aria-pressed="false">□</button>
@@ -76,14 +77,12 @@
         <div class="row controls"></div>
         <label class="row dial" hidden><span></span><input type="range" min="0" step="1"><output></output></label>
       </div>
-      <p class="hint"></p>
       <div class="grip" title="Drag to resize" aria-hidden="true"></div>
       <div class="edge edge-right" aria-hidden="true"></div>
       <div class="edge edge-bottom" aria-hidden="true"></div>`;
     el.querySelector('h2').append(A.icon(game.icon, 18), game.title);
-    el.querySelector('.hint').textContent = game.hint || '';
     // Apps have no score, restart button or hint line.
-    if (game.app) el.querySelectorAll('.status, .hint, .tb-restart').forEach(part => { part.hidden = true; });
+    if (game.app) el.querySelectorAll('.status, .tb-restart, .tb-info').forEach(part => { part.hidden = true; });
 
     const view = {
       game, el, tab: element('button', 'task'),
@@ -115,6 +114,7 @@
       focus(view);
       if (view.canvas) view.canvas.focus({ preventScroll: true });
     });
+    el.querySelector('.tb-info').addEventListener('click', () => guide(view));
     el.querySelector('.tb-min').addEventListener('click', () => minimize(view));
     el.querySelector('.tb-max').addEventListener('click', () => maximize(view));
     el.querySelector('.titlebar').addEventListener('dblclick', e => {
@@ -131,6 +131,16 @@
     el.style.setProperty('--step', windows.size % 5);
     windows.set(game.id, view);
     return view;
+  }
+
+  // The game waits while its guide is open.
+  function guide(view) {
+    focus(view);
+    view.play.pause();
+    A.guide.open(view.el, view.game.id, () => {
+      if (view.canvas && view.game.autoStart) view.play.resume();
+      if (view.canvas) view.canvas.focus({ preventScroll: true });
+    });
   }
 
   function canvasView(view) {
@@ -433,6 +443,7 @@
     focus(view);
     render(view);
     if (view.canvas) view.canvas.focus({ preventScroll: true });
+    if (A.guide.isNew(id)) guide(view);
     window.scrollTo(0, 0);
   }
 
@@ -530,6 +541,8 @@
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') closePopups();
     if (!active || !active.canvas || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Keys do not reach a game behind its guide.
+    if (active.el.querySelector('.guide')) return;
     // Arrow keys belong to a focused slider.
     if (e.target.closest('input')) return;
     // Let focused buttons keep their own space and enter keys.

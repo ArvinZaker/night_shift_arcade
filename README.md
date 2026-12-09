@@ -26,6 +26,8 @@ No patients are shown or harmed in any game.
 - Electrolytes: https://litfl.com/hyperkalaemia-ecg-library/ , hypokalaemia, hypercalcaemia and hypocalcaemia pages there, and Bussuri L and colleagues, F1000Research 2026 (ECGSim-Advanced).
 - Set here, with no published model behind them: how large each electrolyte change is at each slider step between the published levels, the winding of torsades and its rate of 200, flutter wave size, the wide escape beat of 3rd degree block and the spread of AFib beat timing.
 
+Each game has an **i** button with how to play, the pieces, the controls and, for the ECG games, the references (`js/guide.js`). It opens by itself on a first visit.
+
 ## Desktop
 
 - **Notepad** keeps notes in My Documents.
