@@ -115,6 +115,12 @@
         if (phase !== 'playing') phase = 'playing';
         game.button(state, id);
       },
+      // A slider changes the game's setting and starts it afresh.
+      slide(value) {
+        onScore(game.score(state));
+        game.slide(value);
+        restart(false);
+      },
       update(dt) {
         if (phase === 'over') overFor += dt;
         if (phase !== 'playing') return;

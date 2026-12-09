@@ -192,7 +192,7 @@
     panel: 'settings', display: 'display', speaker: 'sound', soundOn: 'sound', soundOff: 'muted',
     info: 'info', shield: 'shield', up: 'up', newfolder: 'newfolder', newnote: 'newnote', paperclip: 'paperclip', wifi: 'wifi', browser: 'browser', pagers: 'pagers', ecg: 'ecg', simulator: 'simulator', beat: 'beat', play: 'play', freeze: 'freeze', slower: 'slower', faster: 'faster',
     'rhythm-sinus': 'rhythm-sinus', 'rhythm-afib': 'rhythm-afib', 'rhythm-flutter': 'rhythm-flutter', 'rhythm-first': 'rhythm-first', 'rhythm-mobitz1': 'rhythm-mobitz1',
-    'rhythm-mobitz2': 'rhythm-mobitz2', 'rhythm-third': 'rhythm-third', 'rhythm-sss': 'rhythm-sss', 'rhythm-torsades': 'rhythm-torsades', 'rhythm-mix': 'rhythm-mix', dash: 'dash', germ: 'germ', mines: 'mines'
+    'rhythm-mobitz2': 'rhythm-mobitz2', 'rhythm-third': 'rhythm-third', 'rhythm-sss': 'rhythm-sss', 'rhythm-torsades': 'rhythm-torsades', 'rhythm-mix': 'rhythm-mix', 'rhythm-hyperk': 'rhythm-hyperk', 'rhythm-hypok': 'rhythm-hypok', 'rhythm-hyperca': 'rhythm-hyperca', 'rhythm-hypoca': 'rhythm-hypoca', dash: 'dash', germ: 'germ', mines: 'mines'
   };
 
   // A small element for buttons and menus.

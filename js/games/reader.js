@@ -6,7 +6,9 @@
 // and QRS can come apart, as they do in heart block.
 // Fibrillation and flutter waves: the sawtooth model of Stridh and Sornmo 2001,
 // as written in the PhysioNet AF simulator by Petrenas and colleagues.
-// Rates and intervals: Life in the Fast Lane ECG Library.
+// Rates, intervals, ratios and electrolyte levels: Life in the Fast Lane ECG
+// Library. PR, QRS, ST and QT sizes for electrolytes: LITFL and the F1000
+// ECGSim-Advanced paper (Bussuri and colleagues 2026).
 // The paper is drawn at 25 mm/s and 10 mm/mV: 200 px a second, 80 px a mV.
 (function (root) {
   'use strict';
@@ -126,28 +128,30 @@
       const length = (60 / rate) * (0.65 + Math.random() * 0.7);
       return { length, waves: [qrsWave(0.1, rate), tWave(0.1, rate)] };
     },
-    flutter(ratio) {
+    flutter(rate, ratio) {
       const gap = 1 / F_RATE;
-      const rate = (60 * F_RATE) / ratio;
+      const pulseRate = (60 * F_RATE) / ratio;
       const waves = [];
       for (let i = 0; i < ratio - 1; i++) waves.push(wave('P', DIP + i * gap, []));
-      waves.push(qrsWave(DIP + (ratio - 1) * gap, rate));
+      waves.push(qrsWave(DIP + (ratio - 1) * gap, pulseRate));
       return { length: ratio * gap, waves };
     },
     // PR lengthens, most between the first two beats, then one QRS drops.
-    mobitz1(rate) {
+    mobitz1(rate, prs) {
       const pp = 60 / rate;
-      const waves = [0.2, 0.3, 0.36].flatMap((pr, i) => beat(0.15 + i * pp + pr, pr, rate));
-      waves.push(pWave(0.15 + 3 * pp, 0.2, rate));
-      return { length: 4 * pp, waves };
+      const waves = prs.flatMap((pr, i) => beat(0.15 + i * pp + pr, pr, rate));
+      waves.push(pWave(0.15 + prs.length * pp, 0.2, rate));
+      return { length: (prs.length + 1) * pp, waves };
     },
-    mobitz2(rate) {
+    // PR stays the same. `ratio` is [P waves, QRS complexes] in each group.
+    mobitz2(rate, [ps, qrs]) {
       const pp = 60 / rate;
-      const conducted = Math.random() < 0.5 ? 2 : 3;
       const waves = [];
-      for (let i = 0; i < conducted; i++) waves.push(...beat(0.32 + i * pp, 0.17, rate));
-      waves.push(pWave(0.15 + conducted * pp, 0.17, rate));
-      return { length: (conducted + 1) * pp, waves };
+      for (let i = 0; i < ps; i++) {
+        if (i < qrs) waves.push(...beat(0.32 + i * pp, 0.17, rate));
+        else waves.push(pWave(0.15 + i * pp, 0.17, rate));
+      }
+      return { length: ps * pp, waves };
     },
     // Atria at 90, a wide escape rhythm below.
     third(rate) {
@@ -191,26 +195,122 @@
     }
   };
 
-  // `step` is what Slower and Faster change: the rate, or the flutter ratio.
+  // ---- Electrolytes ----
+
+  // A bump given in millivolts and seconds, put into the model's terms.
+  function bump(t, mv, sigma, hr) {
+    const w = (2 * Math.PI * hr) / 60;
+    const b = sigma * w;
+    return { t, a: (mv * w) / (GAIN * b * b), b, w };
+  }
+
+  // A sinus beat with its parts changed: sizes are multiples of normal, `late`
+  // moves the T (seconds), `st` and `u` and `osborn` are in millivolts.
+  function altered({ pr = 0.17, p = 1, wide = 1, t = 1, narrow = 1, late = 0, st = 0, u = 0, osborn = 0 }) {
+    const hr = 70;
+    const r = 0.35;
+    const waves = [];
+    if (p) {
+      const wave = pWave(r - pr, pr, hr);
+      wave.events[0].a *= p;
+      waves.push(wave);
+    }
+    const qrs = qrsWave(r, hr, wide);
+    if (osborn) qrs.events.push(bump(r + 0.07 * wide, osborn, 0.016, hr));
+    waves.push(qrs);
+    const wave = tWave(r, hr, t, late);
+    const peak = wave.events[0];
+    // A narrower T keeps its height, so it looks peaked.
+    peak.a /= narrow * narrow;
+    peak.b *= narrow;
+    if (st) wave.events.push(bump(r + 0.13, -st, 0.045, hr));
+    if (u) wave.events.push(bump(peak.t + 0.2, u, 0.045, hr));
+    waves.push(wave);
+    return { length: 60 / hr, waves };
+  }
+
+  // Potassium and calcium. Each level runs from mild to severe.
+  const LEVELS = {
+    hyperk: [
+      ['5.5', { t: 1.4, narrow: 0.85 }, 'T waves a little taller.'],
+      ['6.0', { t: 2, narrow: 0.65 }, 'Tall, peaked T waves.'],
+      ['6.5', { t: 2.3, narrow: 0.6, pr: 0.24, p: 0.6 }, 'Peaked T. PR longer, P flatter.'],
+      ['7.0', { t: 2.3, narrow: 0.65, pr: 0.24, p: 0.35, wide: 1.6 }, 'Wide QRS and a faint P.'],
+      ['8.0', { t: 2.2, narrow: 0.75, p: 0, wide: 2.4 }, 'P gone. QRS very wide.'],
+      ['9.0', null, 'Sine wave. Arrest is close.']
+    ],
+    hypok: [
+      ['3.4', { t: 0.85 }, 'Little change yet.'],
+      ['3.0', { t: 0.6 }, 'T waves lower.'],
+      ['2.7', { t: 0.35, u: 0.12, st: 0.05 }, 'Flat T and a U wave.'],
+      ['2.4', { t: 0.15, u: 0.22, st: 0.08, pr: 0.22, p: 1.3 }, 'ST depression, large U, taller P, longer PR.'],
+      ['1.7', { t: -0.35, u: 0.32, st: 0.12, pr: 0.24, p: 1.4 }, 'T inverted, U dominates.']
+    ],
+    hyperca: [
+      ['2.7', { late: -0.02 }, 'QT slightly short.'],
+      ['3.0', { late: -0.05 }, 'Short QT.'],
+      ['3.4', { late: -0.09 }, 'Very short ST segment.'],
+      ['4.1', { late: -0.12, osborn: 0.25 }, 'Very short QT and Osborn waves.']
+    ],
+    hypoca: [
+      ['2.1', { late: 0.02 }, 'QT near normal.'],
+      ['1.9', { late: 0.05 }, 'Long ST segment, normal T.'],
+      ['1.6', { late: 0.08 }, 'Longer ST segment and QT.'],
+      ['1.4', { late: 0.11 }, 'QT near 500 ms. T unchanged.']
+    ]
+  };
+
+  for (const id of Object.keys(LEVELS)) {
+    MAKE[id] = (rate, [, shape]) => {
+      if (shape) return altered(shape);
+      // The sine wave has no separate P or T.
+      return { length: 1.8, waves: [wave('QRS', 0.225, []), wave('QRS', 1.125, [])] };
+    };
+  }
+  BACKGROUND.sine = t => 0.7 * Math.sin((2 * Math.PI * t) / 0.9);
+
+  // ---- The list ----
+
+  // `step` is what Slower and Faster change. `dial` is what the slider changes.
+  const dial = (label, names, values, start) => ({ label, names, values, start });
+  const level = (label, id, start) => dial(label, LEVELS[id].map(l => `${l[0]} mmol/L`), LEVELS[id], start);
+
   const RHYTHMS = {
     sinus: { name: 'Sinus', look: 'Every P is followed by a QRS and a T.', rate: 70, step: [10, 40, 150] },
     afib: { name: 'AFib', look: 'No P waves. QRS comes at irregular times.', rate: 110, step: [10, 50, 170] },
-    // A lower ratio is a faster pulse, so the step is negative.
-    flutter: { name: 'Flutter', look: 'Sawtooth at 300 a minute. The dips before each QRS count as P. T is hidden.', rate: 3, step: [-1, 2, 4] },
+    flutter: {
+      name: 'Flutter', look: 'Sawtooth at 300 a minute. The dips before each QRS count as P. T is hidden.',
+      dial: dial('Block', ['2:1', '3:1', '4:1'], [2, 3, 4], 1)
+    },
     first: { name: '1st degree', look: 'PR over 200 ms, the same on every beat.', rate: 70, step: [10, 40, 120] },
-    mobitz1: { name: 'Mobitz I', look: 'PR gets longer until one QRS drops.', rate: 70, step: [10, 50, 100] },
-    mobitz2: { name: 'Mobitz II', look: 'PR stays the same, then a QRS drops.', rate: 70, step: [10, 50, 100] },
+    mobitz1: {
+      name: 'Mobitz I', look: 'PR gets longer until one QRS drops.', rate: 70, step: [10, 50, 100],
+      dial: dial('P to QRS', ['3:2', '4:3', '5:4'], [[0.2, 0.32], [0.2, 0.3, 0.36], [0.2, 0.29, 0.34, 0.37]], 1)
+    },
+    mobitz2: {
+      name: 'Mobitz II', look: 'PR stays the same, then a QRS drops.', rate: 70, step: [10, 50, 100],
+      dial: dial('P to QRS', ['4:3', '3:2', '2:1', '3:1'], [[4, 3], [3, 2], [2, 1], [3, 1]], 0)
+    },
     third: { name: '3rd degree', look: 'P and wide QRS run on separate clocks.', rate: 40, step: [5, 25, 60] },
     sss: { name: 'Sick sinus', look: 'Slow beats, a pause over 3 seconds, then a fast run without P waves.' },
     torsades: { name: 'Torsades', look: 'Fast wide QRS twisting around the line.' },
-    mix: { name: 'Mix', look: 'The rhythm changes as you go.' }
+    mix: { name: 'Mix', look: 'The rhythm changes as you go.' },
+    hyperk: { name: 'High K', group: 'salts', dial: level('Potassium', 'hyperk', 1) },
+    hypok: { name: 'Low K', group: 'salts', dial: level('Potassium', 'hypok', 2) },
+    hyperca: { name: 'High Ca', group: 'salts', dial: level('Calcium', 'hyperca', 1) },
+    hypoca: { name: 'Low Ca', group: 'salts', dial: level('Calcium', 'hypoca', 1) }
   };
-  const LIST = Object.keys(RHYTHMS);
+  const GROUPS = { rhythms: 'Arrhythmias', salts: 'Electrolytes' };
+  const groupOf = id => RHYTHMS[id].group || 'rhythms';
+  const listOf = group => Object.keys(RHYTHMS).filter(id => groupOf(id) === group);
 
   const chosen = { watch: 'sinus', practice: 'sinus' }; // rhythm picked in each
   const rates = {};
+  const dials = {}; // slider position of each rhythm
 
   const rateOf = id => rates[id] || RHYTHMS[id].rate;
+  const dialAt = id => (id in dials ? dials[id] : RHYTHMS[id].dial.start);
+  const dialValue = id => (RHYTHMS[id].dial ? RHYTHMS[id].dial.values[dialAt(id)] : undefined);
 
   // ---- The strip ----
 
@@ -218,11 +318,13 @@
   function extend(s, until) {
     while (s.end < until + 2 * SECOND) {
       if (s.pick === 'mix' && s.end - s.since > MIX_EVERY * SECOND) {
-        const others = LIST.filter(id => id !== 'mix' && id !== s.now);
+        const others = listOf('rhythms').filter(id => id !== 'mix' && id !== s.now);
         s.now = others[Math.floor(Math.random() * others.length)];
         s.since = s.end;
       }
-      const part = MAKE[s.now](rateOf(s.now));
+      const part = MAKE[s.now](rateOf(s.now), dialValue(s.now));
+      // At the highest potassium the whole line is one sine wave.
+      const under = s.now === 'hyperk' && !dialValue(s.now)[1] ? 'sine' : s.now;
       const from = s.end / SECOND;
       for (const w of part.waves) {
         w.at = s.end + w.t * SECOND;
@@ -232,7 +334,7 @@
         }
         s.waves.push(w);
       }
-      s.parts.push({ from: s.end, to: s.end + part.length * SECOND, rhythm: s.now });
+      s.parts.push({ from: s.end, to: s.end + part.length * SECOND, rhythm: s.now, under });
       s.end += part.length * SECOND;
     }
     let next = s.first + s.samples.length;
@@ -242,7 +344,7 @@
       const near = s.events.filter(e => Math.abs(e.t - t) < reach(e) + 0.01);
       for (let k = 0; k < 5; k++) s.z += slope(near, t + k * step, s.z) * step;
       const part = s.parts.find(p => next >= p.from && next < p.to);
-      const under = part && BACKGROUND[part.rhythm];
+      const under = part && BACKGROUND[part.under];
       s.samples.push(s.z * GAIN + (under ? under(t - part.from / SECOND) : 0));
     }
   }
@@ -408,10 +510,12 @@
   const KEYS = { a: 'P', s: 'QRS', d: 'T', p: 'P', q: 'QRS', t: 'T', 1: 'P', 2: 'QRS', 3: 'T', ' ': 'QRS' };
   const BUTTONS = [['P', 'A P 1'], ['QRS', 'S Q 2'], ['T', 'D T 3']];
 
-  // A rhythm button, or Slower and Faster. Each starts a fresh strip.
+  // A group, a rhythm, or Slower and Faster. Each starts a fresh strip.
   function choose(mode, id) {
     if (RHYTHMS[id]) {
       chosen[mode] = id;
+    } else if (GROUPS[id]) {
+      if (groupOf(chosen[mode]) !== id) chosen[mode] = listOf(id)[0];
     } else if (id === 'slower' || id === 'faster') {
       const rule = RHYTHMS[chosen[mode]].step;
       if (rule) {
@@ -425,13 +529,28 @@
     return true;
   }
 
-  const picker = s => LIST.map(id => ({ id, label: RHYTHMS[id].name, icon: `rhythm-${id}`, row: 'shop', pressed: s.pick === id }));
-  const look = s => (s.pick === 'flutter' ? `${rateOf('flutter')}:1 block. ` : '') + RHYTHMS[s.pick].look;
+  // The slider moved.
+  function slide(mode, position) {
+    const id = chosen[mode];
+    if (RHYTHMS[id].dial) dials[id] = position;
+  }
+
+  function slider(s) {
+    const rule = RHYTHMS[s.pick].dial;
+    return rule ? { label: rule.label, names: rule.names, at: dialAt(s.pick) } : null;
+  }
+
+  const picker = s => [
+    ...Object.entries(GROUPS).map(([id, label]) => ({ id, label, row: 'groups', pressed: groupOf(s.pick) === id })),
+    ...listOf(groupOf(s.pick)).map(id => ({ id, label: RHYTHMS[id].name, icon: `rhythm-${id}`, row: 'shop', pressed: s.pick === id }))
+  ];
+  const look = s => (groupOf(s.pick) === 'salts' ? dialValue(s.pick)[2] : RHYTHMS[s.pick].look);
 
   const shared = {
     update,
     draw,
     info: look,
+    slider,
     score: s => s.score,
     RHYTHMS,
     GATE,
@@ -467,6 +586,7 @@
       }
     },
     choose: id => choose('watch', id),
+    slide: position => slide('watch', position),
     isOver: () => false,
     hud: () => '25 mm/s   10 mm/mV'
   };
@@ -488,6 +608,7 @@
     ],
     button: press,
     choose: id => choose('practice', id),
+    slide: position => slide('practice', position),
     isOver: s => s.leads <= 0,
     hud: s => `Score ${s.score}   Streak ${s.streak}   Leads ${Math.max(0, s.leads)}/5`,
     overTitle: () => 'LEADS FELL OFF',

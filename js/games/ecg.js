@@ -1,4 +1,5 @@
-// ECG Rhythm: press as each R wave crosses the gate.
+// ECG Rhythm: press as each R wave crosses the gate. The heart turns slow, fast
+// or into torsades as you play.
 (function (root) {
   'use strict';
 
@@ -17,9 +18,50 @@
     return h;
   }
 
+  // How each stretch changes the gap between beats, and how long it lasts.
+  const PHASES = {
+    sinus: { name: 'SINUS', gap: 1, beats: [7, 11] },
+    brady: { name: 'BRADY', gap: 1.7, beats: [4, 6] },
+    tachy: { name: 'TACHY', gap: 0.62, beats: [8, 12] },
+    torsades: { name: 'TORSADES x2', gap: 0.55, beats: [10, 14] }
+  };
+
+  const between = ([low, high]) => low + Math.floor(Math.random() * (high - low + 1));
+
   function create() {
-    return { score: 0, streak: 0, leads: 5, beats: [], bits: [], wait: 0.3, pace: 1.05, speed: 150, note: null };
+    return {
+      score: 0, streak: 0, leads: 5, beats: [], bits: [], wait: 0.3, pace: 1.05, speed: 150, note: null,
+      phase: 'sinus', left: 8, count: 0
+    };
   }
+
+  // Sinus, then slow or fast. A fast run can twist into torsades.
+  function turn(s) {
+    if (s.phase === 'tachy' && s.count > 20 && Math.random() < 0.7) s.phase = 'torsades';
+    else if (s.phase !== 'sinus') s.phase = 'sinus';
+    else s.phase = Math.random() < 0.4 ? 'brady' : 'tachy';
+    s.left = between(PHASES[s.phase].beats);
+  }
+
+  function spawn(s) {
+    if (s.left <= 0) turn(s);
+    const phase = PHASES[s.phase];
+    const beat = { x: A.W + 44, done: false, phase: s.phase };
+    // Torsades spikes grow, shrink and flip.
+    if (s.phase === 'torsades') {
+      const wind = Math.sin(((s.left % 12) + 0.5) * Math.PI / 6);
+      beat.size = Math.sign(wind) * (0.35 + 0.65 * Math.abs(wind));
+    }
+    const gap = Math.max(0.36, s.pace * phase.gap);
+    beat.bpm = Math.round(60 / gap);
+    s.beats.push(beat);
+    s.wait = gap;
+    s.left -= 1;
+    s.count += 1;
+  }
+
+  // The beat the player is dealing with now.
+  const next = s => s.beats.find(b => !b.done);
 
   function say(s, text, color) {
     s.note = { text, color, life: 0.7 };
@@ -45,7 +87,7 @@
     best.done = true;
     s.streak += 1;
     const perfect = off <= PERFECT;
-    const points = perfect ? 100 + s.streak * 10 : 50 + s.streak * 5;
+    const points = (perfect ? 100 + s.streak * 10 : 50 + s.streak * 5) * (best.phase === 'torsades' ? 2 : 1);
     s.score += points;
     say(s, `${perfect ? 'PERFECT' : 'GOOD'} +${points}`, perfect ? '#7fe3ff' : '#4cd679');
     A.burst(s.bits, GATE, BASE - AMP, perfect ? '#7fe3ff' : '#4cd679', perfect ? 14 : 8);
@@ -57,10 +99,7 @@
   function update(s, dt) {
     if (s.note) s.note.life -= dt;
     s.wait -= dt;
-    if (s.wait <= 0) {
-      s.beats.push({ x: A.W + 44, done: false });
-      s.wait = s.pace;
-    }
+    if (s.wait <= 0) spawn(s);
     for (let i = s.beats.length - 1; i >= 0; i--) {
       const b = s.beats[i];
       b.x -= s.speed * dt;
@@ -82,7 +121,13 @@
     xs.sort((a, b) => a - b);
     return xs.map(x => {
       let h = 0;
-      for (const beat of beats) if (Math.abs(x - beat.x) < 60) h += height(x - beat.x);
+      for (const beat of beats) {
+        const dx = x - beat.x;
+        if (Math.abs(dx) >= 60) continue;
+        // A torsades beat is one wide swing in place of P, QRS and T.
+        if (beat.size) h += AMP * beat.size * (Math.exp(-((dx / 9) ** 2)) - 0.55 * Math.exp(-(((dx - 22) / 11) ** 2)));
+        else h += height(dx);
+      }
       return [x, BASE - h];
     });
   }
@@ -97,7 +142,8 @@
   }
 
   function draw(ctx, s) {
-    ctx.fillStyle = '#220a24';
+    const now = next(s) || { phase: 'sinus', bpm: Math.round(60 / s.pace) };
+    ctx.fillStyle = now.phase === 'torsades' ? '#3d0714' : '#220a24';
     ctx.fillRect(0, 0, A.W, A.H);
     // The heart swells as a spike reaches the line.
     const near = Math.min(...s.beats.map(b => Math.abs(b.x - GATE)), 60);
@@ -119,7 +165,8 @@
 
     A.drawParticles(ctx, s.bits);
     if (s.note && s.note.life > 0) A.text(ctx, s.note.text, A.W / 2, 62, 20, s.note.color);
-    A.text(ctx, `${Math.round(60 / s.pace)} BPM`, A.W - 14, 22, 18, '#ff9ab5', 'right');
+    A.text(ctx, `${now.bpm} BPM`, A.W - 14, 22, 18, '#ff9ab5', 'right');
+    A.text(ctx, PHASES[now.phase].name, 14, 22, 18, now.phase === 'sinus' ? '#ff9ab5' : '#ffd166', 'left');
   }
 
   A.games.ecg = {
@@ -128,6 +175,7 @@
     icon: 'beat',
     hint: 'Tap or press space as each tall spike crosses the line.',
     intro: ['Tap as each spike', 'crosses the line'],
+    PHASES,
     create,
     update,
     draw,

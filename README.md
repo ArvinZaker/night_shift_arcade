@@ -10,8 +10,8 @@ Live: https://arvinzaker.github.io/night_shift_arcade/
 | Game | File | Goal |
 |---|---|---|
 | Pager Rush | `js/games/pagers.js` | Answer each page once it reaches the lit zone. |
-| ECG Rhythm | `js/games/ecg.js` | Tap as each spike crosses the line. |
-| Arrhythmia Simulator | `js/games/reader.js` | Watch sinus rhythm, AFib, flutter, 1st, Mobitz I, Mobitz II and 3rd degree block, sick sinus, torsades or a mix. **Play it** opens a game: press P, QRS and T on the line, with keys A S D, P Q T or 1 2 3. |
+| ECG Rhythm | `js/games/ecg.js` | Tap as each spike crosses the line while the heart turns slow, fast or into torsades. |
+| Arrhythmia Simulator | `js/games/reader.js` | Watch sinus rhythm, AFib, flutter, 1st, Mobitz I, Mobitz II and 3rd degree block, sick sinus, torsades or a mix. A slider sets the flutter and Mobitz ratios. The Electrolytes tab shows high and low potassium and calcium, with a slider for the level. **Play it** opens a game: press P, QRS and T on the line, with keys A S D, P Q T or 1 2 3. |
 | Night Hallway Dash | `js/games/dash.js` | Slip between carts and wet floor signs. |
 | Germ Defense | `js/games/defense.js` | Keep germs out of the ward for 20 waves. Bacteria, spores, viruses, prions and superbugs each resist different tools, and each kind of germ grows resistant to drugs the more it is hit. |
 | Biohazard Sweeper | `js/games/minesweeper.js` | Open every square without a germ. |
@@ -23,7 +23,8 @@ No patients are shown or harmed in any game.
 - Wave shapes: ECGSYN, McSharry PE, Clifford GD, Tarassenko L, Smith LA. IEEE Trans Biomed Eng 2003;50:289-294. https://physionet.org/content/ecgsyn/
 - Fibrillation and flutter waves: Stridh M, Sörnmo L, 2001, as written in https://physionet.org/content/ecg-ppg-simulator-arrhythmia/ (Petrėnas and colleagues).
 - Rates and intervals: https://litfl.com/ecg-library/
-- Set here, with no published model behind them: the winding of torsades and its rate of 200, flutter wave size, the wide escape beat of 3rd degree block and the spread of AFib beat timing.
+- Electrolytes: https://litfl.com/hyperkalaemia-ecg-library/ , hypokalaemia, hypercalcaemia and hypocalcaemia pages there, and Bussuri L and colleagues, F1000Research 2026 (ECGSim-Advanced).
+- Set here, with no published model behind them: how large each electrolyte change is at each slider step between the published levels, the winding of torsades and its rate of 200, flutter wave size, the wide escape beat of 3rd degree block and the spread of AFib beat timing.
 
 ## Desktop
 

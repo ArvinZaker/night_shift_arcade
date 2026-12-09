@@ -93,6 +93,17 @@ const checks = {
     assert.ok(mash < 3);
   },
 
+  'ecg: the heart turns slow, fast and into torsades, and all of it can be tapped'() {
+    const seen = new Set();
+    const s = ecg.create();
+    run(ecg, s, 240, state => {
+      state.beats.forEach(b => seen.add(b.phase));
+      if (state.beats.some(b => !b.done && b.x <= ecg.GATE)) ecg.key(state, ' ');
+    });
+    assert.deepStrictEqual([...seen].sort(), ['brady', 'sinus', 'tachy', 'torsades']);
+    assert.strictEqual(s.leads, 5, s.note && s.note.text);
+  },
+
   'reader: pressing each wave on time clears every rhythm'() {
     for (const id of Object.keys(reader.RHYTHMS)) {
       const s = reader.create(id);
@@ -170,6 +181,62 @@ const checks = {
     play.update(DT);
     play.button('P');
     assert.strictEqual(play.state.leads, 4);
+  },
+
+  'simulator: the slider sets block ratios'() {
+    const types = (id, position) => {
+      simulator.choose(id);
+      simulator.slide(position);
+      const s = simulator.create();
+      return [...s.waves].sort((a, b) => a.at - b.at).map(w => w.type).join(' ');
+    };
+    assert.match(types('flutter', 0), /^P QRS P QRS/);
+    assert.match(types('flutter', 2), /^P P P QRS P P P QRS/);
+    assert.match(types('mobitz1', 0), /^P QRS T P QRS T P P QRS/);
+    assert.match(types('mobitz2', 2), /^P QRS T P P QRS T P/);
+    assert.match(types('mobitz2', 3), /^P QRS T P P P QRS/);
+    types('flutter', 1); types('mobitz1', 1); types('mobitz2', 0);
+    simulator.choose('sinus');
+  },
+
+  'simulator: potassium and calcium change the right waves with the level'() {
+    const at = (id, position) => {
+      simulator.choose(id);
+      simulator.slide(position);
+      const s = simulator.create();
+      const r = s.waves.find(w => w.type === 'QRS' && w.at > 200);
+      const t = s.waves.find(w => w.type === 'T' && w.at > r.at);
+      return {
+        s,
+        types: [...new Set(s.waves.map(w => w.type))].sort().join(),
+        t: t && reader.volts(s, t.at),
+        qt: t && t.at - r.at
+      };
+    };
+    assert.ok(at('hyperk', 1).t > at('hyperk', 0).t && at('hyperk', 0).t > 0.5);
+    assert.strictEqual(at('hyperk', 4).types, 'QRS,T', 'P is gone at 8.0');
+    assert.strictEqual(at('hyperk', 5).types, 'QRS', 'sine wave at 9.0');
+    assert.ok(Math.max(...at('hyperk', 5).s.samples) > 0.6);
+    assert.ok(at('hypok', 3).t < at('hypok', 1).t);
+    assert.ok(at('hyperca', 3).qt < at('hyperca', 0).qt);
+    assert.ok(at('hypoca', 3).qt > at('hypoca', 0).qt);
+    // Every level can be played without being forced to miss.
+    for (const id of ['hyperk', 'hypok', 'hyperca', 'hypoca']) {
+      for (let i = 0; i < reader.RHYTHMS[id].dial.names.length; i++) {
+        reader.choose(id);
+        reader.slide(i);
+        const s = reader.create();
+        run(reader, s, 30, state => {
+          for (const w of state.waves) {
+            if (!w.done && w.at - state.scrolled <= reader.GATE) reader.button(state, w.type);
+          }
+        });
+        assert.strictEqual(s.leads, 5, `${id} ${i}: ${s.note && s.note.text}`);
+      }
+      reader.slide(reader.RHYTHMS[id].dial.start);
+    }
+    reader.choose('sinus');
+    simulator.choose('sinus');
   },
 
   'dash: always passable for a fast player, but not for a slow one'() {

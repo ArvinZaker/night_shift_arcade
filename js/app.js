@@ -70,9 +70,11 @@
       <div class="status"><span class="hud"></span><span class="best"></span></div>
       <div class="body"></div>
       <div class="actions" hidden>
+        <div class="row groups"></div>
         <div class="row shop"></div>
         <div class="row inspect"><p aria-live="polite"></p><span></span></div>
         <div class="row controls"></div>
+        <label class="row dial" hidden><span></span><input type="range" min="0" step="1"><output></output></label>
       </div>
       <p class="hint"></p>
       <div class="grip" title="Drag to resize" aria-hidden="true"></div>
@@ -182,6 +184,7 @@
       view.actions.hidden = false;
       view.buttons = list.map(spec => actionButton(view, spec));
       const row = name => view.buttons.filter((_, i) => (list[i].row || 'controls') === name);
+      view.actions.querySelector('.groups').replaceChildren(...row('groups'));
       view.actions.querySelector('.shop').replaceChildren(...row('shop'));
       view.actions.querySelector('.inspect span').replaceChildren(...row('info'));
       view.actions.querySelector('.controls').replaceChildren(...row('controls'));
@@ -189,12 +192,33 @@
     const text = view.game.info ? view.game.info(view.play.state) : '';
     const info = view.actions.querySelector('.inspect p');
     if (info.textContent !== text) info.textContent = text;
+    slider(view);
     list.forEach((spec, i) => {
       const button = view.buttons[i];
       button.classList.toggle('is-off', Boolean(spec.disabled));
       button.setAttribute('aria-disabled', String(Boolean(spec.disabled)));
       if (spec.pressed !== undefined) button.setAttribute('aria-pressed', String(spec.pressed));
     });
+  }
+
+  // A game's slider, such as a conduction ratio or a potassium level.
+  function slider(view) {
+    if (!view.game.slider) return;
+    const spec = view.game.slider(view.play.state);
+    const row = view.actions.querySelector('.dial');
+    row.hidden = !spec;
+    if (!spec) return;
+    const input = row.querySelector('input');
+    if (!input.oninput) {
+      input.oninput = () => view.play.slide(Number(input.value));
+    }
+    const shape = `${spec.label}|${spec.names.join()}|${spec.at}`;
+    if (row.dataset.shape === shape) return;
+    row.dataset.shape = shape;
+    row.querySelector('span').textContent = spec.label;
+    row.querySelector('output').textContent = spec.names[spec.at];
+    input.max = spec.names.length - 1;
+    input.value = spec.at;
   }
 
   function actionButton(view, spec) {
@@ -506,6 +530,8 @@
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') closePopups();
     if (!active || !active.canvas || e.ctrlKey || e.metaKey || e.altKey) return;
+    // Arrow keys belong to a focused slider.
+    if (e.target.closest('input')) return;
     // Let focused buttons keep their own space and enter keys.
     if (e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
