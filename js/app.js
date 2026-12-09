@@ -6,7 +6,7 @@
   const A = window.Arcade;
   const SCORES = 'night_shift_arcade_v2';
   const GAMES = ['pagers', 'ecg', 'reader', 'dash', 'defense', 'minesweeper'];
-  const ORDER = ['computer', 'browser', ...GAMES, 'control'];
+  const ORDER = ['computer', 'notepad', 'browser', ...GAMES, 'control'];
   const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
   const WIFI = 'eduroam';
   const find = id => A.games[id] || A.apps[id];
@@ -75,7 +75,9 @@
         <div class="row controls"></div>
       </div>
       <p class="hint"></p>
-      <div class="grip" title="Drag to resize" aria-hidden="true"></div>`;
+      <div class="grip" title="Drag to resize" aria-hidden="true"></div>
+      <div class="edge edge-right" aria-hidden="true"></div>
+      <div class="edge edge-bottom" aria-hidden="true"></div>`;
     el.querySelector('h2').append(A.icon(game.icon, 18), game.title);
     el.querySelector('.hint').textContent = game.hint || '';
     // Apps have no score, restart button or hint line.
@@ -116,7 +118,7 @@
     el.querySelector('.titlebar').addEventListener('dblclick', e => {
       if (!e.target.closest('button') && !compact()) maximize(view);
     });
-    resizer(view, el.querySelector('.grip'));
+    for (const handle of el.querySelectorAll('.grip, .edge')) resizer(view, handle);
     el.querySelector('.tb-close').addEventListener('click', () => close(view));
     el.addEventListener('pointerdown', e => {
       if (!e.target.closest('.tb-min, .tb-close')) focus(view);
@@ -149,8 +151,9 @@
       return { x, y, inside: x >= 0 && x <= A.W && y >= 0 && y <= A.H };
     };
     view.point = point;
-    // Right click lets go of whatever is selected.
+    // In games with something to select, right click lets go of it.
     canvas.addEventListener('contextmenu', e => {
+      if (!view.game.buttons || !view.game.grab) return;
       e.preventDefault();
       view.play.key('Escape');
     });
@@ -292,32 +295,61 @@
     return { left: bar.left, top: bar.left, width: bar.width, height: bar.top - bar.left };
   }
 
+  const SIDE = 260; // button column when a window is wide
+
   // Games keep their 4:3 screen, so only the width is chosen; apps take both.
+  // A game with buttons moves them beside the screen to let it grow further.
   function resize(view, width, height) {
     const space = room();
-    const around = view.el.offsetHeight - view.body.offsetHeight;
     let widest = space.width - 12;
-    if (view.canvas) widest = Math.min(widest, ((space.height - around - 12) * 4) / 3);
-    view.el.style.setProperty('--screen', `${Math.round(Math.max(280, Math.min(widest, width)))}px`);
+    view.el.classList.remove('is-wide');
+    if (view.canvas) {
+      const around = view.el.scrollHeight - view.body.offsetHeight;
+      widest = Math.min(widest, ((space.height - around - 12) * 4) / 3);
+      if (!view.actions.hidden && width > widest) {
+        const bars = view.el.querySelector('.titlebar').offsetHeight + view.el.querySelector('.status').offsetHeight + 48;
+        const beside = Math.min(space.width - SIDE - 12, ((space.height - bars) * 4) / 3);
+        if (beside > widest) {
+          widest = beside;
+          view.el.classList.add('is-wide');
+        }
+      }
+    }
+    const screen = Math.round(Math.max(280, Math.min(widest, width)));
+    view.el.style.setProperty('--screen', `${screen}px`);
+    const grid = view.body.querySelector('.mines-grid');
+    if (grid) {
+      const cols = Number(grid.style.getPropertyValue('--cols')) || 9;
+      view.el.style.setProperty('--cell-size', `${Math.floor(Math.min((screen - 40) / cols, (space.height - 260) / cols))}px`);
+    }
     if (!view.canvas && height) {
       view.el.style.setProperty('--app-height', `${Math.round(Math.max(200, Math.min(space.height - 44, height)))}px`);
     }
     if (view !== active) render(view);
   }
 
-  function resizer(view, grip) {
-    grip.addEventListener('pointerdown', e => {
+  function resizer(view, handle) {
+    handle.addEventListener('pointerdown', e => {
       if (compact() || view.max) return;
       e.preventDefault();
       const box = view.el.getBoundingClientRect();
       const width = view.body.offsetWidth;
       const height = view.body.offsetHeight;
+      const sideways = !handle.classList.contains('edge-bottom');
+      const downward = !handle.classList.contains('edge-right');
       view.el.style.left = `${box.left}px`;
       view.el.style.top = `${box.top}px`;
       track(m => {
-        const dx = m.clientX - e.clientX;
-        const dy = m.clientY - e.clientY;
-        resize(view, width + (view.canvas ? Math.max(dx, (dy * 4) / 3) : dx), height + dy);
+        const dx = sideways ? m.clientX - e.clientX : 0;
+        const dy = downward ? m.clientY - e.clientY : 0;
+        // A game grows with whichever way the pointer moved most.
+        const grow = Math.abs(dx) > Math.abs((dy * 4) / 3) ? dx : (dy * 4) / 3;
+        resize(view, width + (view.canvas ? grow : dx), height + dy);
+        // Keep the whole window on screen.
+        const space = room();
+        const now = view.el.getBoundingClientRect();
+        view.el.style.left = `${Math.max(0, Math.min(box.left, space.left + space.width - now.width))}px`;
+        view.el.style.top = `${Math.max(0, Math.min(box.top, space.top + space.height - now.height))}px`;
       });
     });
   }
@@ -333,9 +365,11 @@
     const button = view.el.querySelector('.tb-max');
     if (view.max !== undefined && view.max !== false) {
       view.el.style.cssText = view.max;
+      view.el.classList.toggle('is-wide', view.wasWide);
       view.max = false;
     } else {
       view.max = view.el.style.cssText;
+      view.wasWide = view.el.classList.contains('is-wide');
       fill(view);
     }
     focus(view);
@@ -585,6 +619,7 @@
     setTimeout(() => { balloon.hidden = true; }, 8000);
   }, 25000);
 
+  A.open = open;
   A.settings.apply();
   showSound();
   tick();

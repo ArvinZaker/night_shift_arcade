@@ -329,7 +329,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .face { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; background: var(--mine); border: 2px solid; border-color: var(--mine-hi) var(--mine-lo) var(--mine-lo) var(--mine-hi); }
 .mines-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-bottom: 8px; }
 .mines-grid {
-  --cell: min(30px, calc((100vw - 56px) / var(--cols)), calc((100dvh - 300px) / var(--cols)));
+  --cell: var(--cell-size, min(30px, calc((100vw - 56px) / var(--cols)), calc((100dvh - 300px) / var(--cols))));
   display: grid;
   grid-template-columns: repeat(var(--cols), max(20px, var(--cell)));
   grid-auto-rows: max(20px, var(--cell));
@@ -523,6 +523,28 @@ select { font: inherit; padding: 2px 4px; color: var(--text); background: var(--
 .explorer, .panel { height: var(--app-height, min(420px, calc(100dvh - 140px - var(--bezel) * 2))); }
 button { touch-action: manipulation; }
 
+/* Resizing: drag an edge or the corner */
+.edge { position: absolute; z-index: 1; touch-action: none; }
+.edge-right { top: 34px; right: 0; bottom: 18px; width: 7px; cursor: ew-resize; }
+.edge-bottom { left: 0; right: 18px; bottom: 0; height: 7px; cursor: ns-resize; }
+
+/* A wide game window: screen on the left, buttons on the right */
+.window.is-wide { display: grid; grid-template-columns: auto 260px; align-content: start; width: calc(var(--screen) + 272px); }
+.window.is-wide :is(.titlebar, .status, .hint) { grid-column: 1 / -1; }
+.window.is-wide .body { grid-column: 1; grid-row: 3; align-self: start; }
+.window.is-wide .actions { grid-column: 2; grid-row: 3; align-content: start; min-height: 0; overflow: auto; }
+.window.is-wide .shop { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.window.is-wide .inspect { flex-wrap: wrap; }
+.window.is-wide .grip { grid-column: 2; justify-self: end; }
+
+.window-notepad .explorer { width: 100%; }
+.window-notepad .notepad { align-self: stretch; width: auto; min-height: 0; }
+
+/* Selected desktop icons, the selection box and the right-click menu */
+.shortcut.is-selected { background: rgba(10, 86, 201, 0.55); border-color: rgba(255, 255, 255, 0.7); }
+.marquee { position: fixed; border: 1px solid #ffffff; background: rgba(61, 133, 255, 0.28); pointer-events: none; }
+.menu { position: fixed; z-index: 1002; min-width: 190px; padding: 3px 0; background: var(--face); border: 2px solid var(--frame); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
+
 /* ECG Reader: three big wave buttons under the screen, then the rhythm picker */
 .window-reader { --screen: max(280px, min(640px, calc(100vw - 20px - var(--bezel) * 2), calc((100dvh - 370px - var(--bezel) * 2) * 4 / 3))); }
 .window-reader .controls { order: -1; flex-wrap: nowrap; }
@@ -545,7 +567,7 @@ button { touch-action: manipulation; }
   .window-reader { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 350px - var(--bezel) * 2) * 4 / 3)) !important; }
   .titlebar { cursor: default; padding: 3px 6px; }
   .tb { width: 36px; height: 34px; }
-  .tb-max, .grip { display: none; }
+  .tb-max, .grip, .edge { display: none; }
   .hint { display: none; }
   .body { padding: 2px 0; }
   .btn { min-height: 40px; }

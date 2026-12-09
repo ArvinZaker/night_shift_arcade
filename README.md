@@ -20,6 +20,8 @@ No patients are shown or harmed in any game.
 
 ## Desktop
 
+- **Notepad** keeps notes in My Documents.
+- Drag on the desktop to select icons, right click for the desktop menu, and drag a window's edge or corner to resize it.
 - **My Computer** has C: and D: drives saved in the browser (IndexedDB) on the visitor's device: folders, notes, uploads, downloads and pictures.
 - **Control Panel** has Display (wallpapers, your own picture, colour scheme), Sounds and About.
 
