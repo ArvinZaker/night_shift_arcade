@@ -525,6 +525,9 @@ button { touch-action: manipulation; }
 
 /* The guide over a game */
 .guide { position: absolute; inset: 31px 0 0; z-index: 3; display: flex; flex-direction: column; gap: 10px; padding: 10px; background: var(--face); overflow: auto; }
+@media (max-width: 699px), (max-height: 520px) {
+  .guide { top: calc(40px + env(safe-area-inset-top)); }
+}
 .guide-tabs { flex-wrap: nowrap; }
 .guide-tabs .btn { flex: 1; justify-content: center; }
 .guide-body { flex: 1; min-height: 0; overflow: auto; font-size: 14px; }
@@ -594,7 +597,11 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
   .window-defense { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 300px - var(--bezel) * 2) * 4 / 3)) !important; }
   .window-reader, .window-simulator { --screen: min(calc(100vw - var(--bezel) * 2), calc((100dvh - 480px - var(--bezel) * 2) * 4 / 3)) !important; }
   .window-simulator .controls .btn { flex-direction: column; font-size: 11px; }
-  .titlebar { cursor: default; padding: 3px 6px; }
+  /* The top bar stays whole: under no notch, never scrolled away */
+  .titlebar {
+    position: sticky; top: 0; z-index: 4; flex-shrink: 0; cursor: default;
+    padding: calc(3px + env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) 3px max(6px, env(safe-area-inset-left));
+  }
   .tb { width: 36px; height: 34px; }
   .tb-max, .grip, .edge { display: none; }
   .hint { display: none; }
