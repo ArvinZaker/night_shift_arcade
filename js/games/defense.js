@@ -46,30 +46,22 @@
   };
   const takes = (type, tool) => GERMS[type].takes[tool] ?? 1;
 
+  // Ward corridors: straight runs and square corners, ending at the ward door.
   const MAPS = [
-    [[-20, 60], [90, 55], [170, 110], [110, 190], [60, 270], [150, 315], [250, 270], [225, 170], [270, 80], [380, 60], [420, 150], [350, 230], [380, 300], [448, 306]],
-    [[-20, 300], [70, 285], [105, 190], [55, 100], [130, 50], [215, 105], [195, 220], [260, 305], [350, 285], [330, 190], [300, 105], [380, 55], [440, 120], [440, 190]],
-    [[240, -20], [200, 60], [80, 70], [60, 165], [150, 200], [280, 150], [400, 100], [430, 190], [330, 235], [190, 270], [110, 310], [250, 325], [390, 300], [452, 304]]
+    [[-20, 80], [80, 80], [80, 310], [210, 310], [210, 80], [300, 80], [300, 250], [430, 250], [430, 306], [448, 306]],
+    [[-20, 300], [130, 300], [130, 190], [50, 190], [50, 80], [230, 80], [230, 300], [340, 300], [340, 80], [440, 80], [440, 190]],
+    [[270, -20], [270, 80], [70, 80], [70, 190], [410, 190], [410, 70], [440, 70], [440, 250], [240, 250], [240, 310], [452, 310]]
   ];
 
-  // A smooth curve through the map points, cut into short straight pieces.
-  function curve(points) {
-    const out = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      const p0 = points[Math.max(0, i - 1)];
-      const p1 = points[i];
-      const p2 = points[i + 1];
-      const p3 = points[Math.min(points.length - 1, i + 2)];
-      for (let step = 0; step < 14; step++) {
-        const t = step / 14;
-        out.push([0, 1].map(k => 0.5 * (
-          2 * p1[k] + (p2[k] - p0[k]) * t +
-          (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t +
-          (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t
-        )));
-      }
+  // The corridor through the map points, cut into short pieces.
+  function route(points) {
+    const out = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay] = points[i - 1];
+      const [bx, by] = points[i];
+      const steps = Math.ceil(Math.hypot(bx - ax, by - ay) / 6);
+      for (let k = 1; k <= steps; k++) out.push([ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps]);
     }
-    out.push(points[points.length - 1]);
     let length = 0;
     return out.map(([x, y], i) => {
       if (i) length += Math.hypot(x - out[i - 1][0], y - out[i - 1][1]);
@@ -94,7 +86,7 @@
   // With no map given, the player gets the map screen before the game starts.
   function create(map, setup = map === undefined) {
     if (map === undefined) map = Math.floor(Math.random() * MAPS.length);
-    const path = curve(MAPS[map]);
+    const path = route(MAPS[map]);
     const s = {
       path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
       queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
@@ -123,7 +115,8 @@
 
   // `self` is a tool being moved, which may overlap its own old spot.
   function canPlace(s, x, y, self) {
-    if (x < 16 || x > A.W - 16 || y < 16 || y > A.H - 16) return false;
+    // The top strip belongs to the message bar, so no tool hides under it.
+    if (x < 16 || x > A.W - 16 || y < 52 || y > A.H - 22) return false;
     const end = s.path[s.path.length - 1];
     if (Math.hypot(x - end.x, y - end.y) < 44) return false;
     if (s.path.some(p => Math.hypot(x - p.x, y - p.y) < PATH_GAP)) return false;
@@ -354,9 +347,9 @@
   }
 
   function hallway(ctx, s) {
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const [width, color, dash] of [[38, '#5b6c99', []], [32, '#d9e4f5', []], [4, '#9fb3d1', [1, 16]]]) {
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    for (const [width, color, dash] of [[38, '#404040', []], [32, '#fffbe8', []], [3, '#b0a890', [8, 10]]]) {
       ctx.lineWidth = width;
       ctx.strokeStyle = color;
       ctx.setLineDash(dash);
@@ -382,17 +375,23 @@
   }
 
   function draw(ctx, s) {
-    ctx.fillStyle = '#26365f';
+    ctx.fillStyle = '#c0c0c0';
     ctx.fillRect(0, 0, A.W, A.H);
-    ctx.fillStyle = '#2b3d6a';
     for (let x = 0; x < A.W; x += 40) {
-      for (let y = (x / 40) % 2 ? 40 : 0; y < A.H; y += 80) ctx.fillRect(x, y, 40, 40);
+      for (let y = 0; y < A.H; y += 40) {
+        ctx.fillStyle = '#e4e4e4';
+        ctx.fillRect(x, y, 40, 2);
+        ctx.fillRect(x, y, 2, 40);
+        ctx.fillStyle = '#909090';
+        ctx.fillRect(x, y + 38, 40, 2);
+        ctx.fillRect(x + 38, y, 2, 40);
+      }
     }
     hallway(ctx, s);
 
     const end = s.path[s.path.length - 1];
     A.sprite(ctx, 'door', end.x, end.y - 4, 48);
-    A.text(ctx, 'WARD', end.x, end.y + 30, 11, s.flash > 0 ? '#ff8ac4' : '#ffffff');
+    A.text(ctx, 'WARD', end.x, end.y + 30, 11, s.flash > 0 ? '#c00000' : '#000000');
     if (s.flash > 0) ring(ctx, end.x, end.y - 4, 34, '#e5484d', 0.9);
 
     const picked = s.picked;
@@ -482,38 +481,36 @@
       ctx.globalAlpha = 1;
     }
 
+    const bar = (text, color = '#000000') => {
+      A.bevel(ctx, 70, 2, A.W - 140, 30, '#ece9d8', false);
+      A.text(ctx, text, A.W / 2, 17, 14, color);
+    };
     if (s.setup) {
-      ctx.fillStyle = 'rgba(8, 14, 34, 0.82)';
-      ctx.fillRect(100, 6, A.W - 200, 30);
-      A.text(ctx, `MAP ${s.map + 1} OF ${MAPS.length}`, A.W / 2, 22, 17, '#ffd447');
+      bar(`MAP ${s.map + 1} OF ${MAPS.length}`);
       return;
     }
-    if (s.banner && s.banner.life > 0) {
-      ctx.fillStyle = 'rgba(8, 14, 34, 0.82)';
-      ctx.fillRect(60, 6, A.W - 120, 30);
-      A.text(ctx, s.banner.text, A.W / 2, 22, 17, '#ffd447');
-    } else if (!s.running && !s.won) {
+    if (s.banner && s.banner.life > 0) bar(s.banner.text, '#c00000');
+    else if (!s.running && !s.won) {
       const seconds = Math.ceil(s.next);
       const news = headline(s.wave + 1);
       const text = s.wave ? `Next wave in ${seconds}${news ? `: ${news}` : ''}` : `Place your tools. First wave in ${seconds}`;
-      A.text(ctx, text, A.W / 2, 18, 14, news ? '#ffd447' : '#ffffff');
+      bar(text, news ? '#c00000' : '#000000');
     }
     if (s.cards.length) card(ctx, s.cards[0]);
   }
 
   function card(ctx, { type, wave }) {
     const germ = GERMS[type];
-    ctx.fillStyle = '#14162b';
-    ctx.fillRect(54, 70, A.W - 108, 220);
-    ctx.fillStyle = '#ffd447';
-    ctx.fillRect(58, 74, A.W - 116, 212);
-    ctx.fillStyle = '#14203f';
-    ctx.fillRect(61, 77, A.W - 122, 206);
-    A.text(ctx, wave === 1 ? 'FIRST UP' : `WARNING: ARRIVES IN WAVE ${wave}`, A.W / 2, 96, 13, '#7fe3ff');
-    A.sprite(ctx, type, A.W / 2, 140, 60);
-    A.text(ctx, germ.name, A.W / 2, 188, 20, '#ffd447');
-    germ.notes.forEach((line, i) => A.text(ctx, line, A.W / 2, 216 + i * 21, 14));
-    A.text(ctx, 'Tap or press space', A.W / 2, 268, 12, '#9fb3d1');
+    ctx.fillStyle = '#0855dd';
+    ctx.fillRect(54, 66, A.W - 108, 228);
+    ctx.fillStyle = '#ece9d8';
+    ctx.fillRect(57, 92, A.W - 114, 199);
+    A.text(ctx, wave === 1 ? 'FIRST UP' : `WARNING: ARRIVES IN WAVE ${wave}`, A.W / 2, 80, 13, '#ffffff');
+    A.sprite(ctx, type, A.W / 2, 132, 60);
+    A.text(ctx, germ.name, A.W / 2, 182, 20, '#000000');
+    germ.notes.forEach((line, i) => A.text(ctx, line, A.W / 2, 208 + i * 21, 14, '#000000'));
+    A.bevel(ctx, A.W / 2 - 95, 254, 190, 28, '#ece9d8', false);
+    A.text(ctx, 'Tap or press space', A.W / 2, 268, 12, '#000000');
   }
 
   function toolAt(s, x, y) {
