@@ -31,6 +31,15 @@ function run(game, state, limit, robot) {
 }
 
 const checks = {
+  'shift: runs from 19:00 to 07:00 and the sky brightens'() {
+    const shift = require('../js/shift.js');
+    assert.strictEqual(shift.time(0), '19:00');
+    assert.strictEqual(shift.time(0.5), '01:00');
+    assert.strictEqual(shift.time(1), '07:00');
+    assert.strictEqual(shift.sky(0), 'rgba(6, 12, 46, 0.72)');
+    assert.strictEqual(shift.sky(1), 'rgba(255, 190, 120, 0.12)');
+  },
+
   'shell: final score stays on screen before a key restarts'() {
     const saved = [];
     const play = A.session(ecg, value => saved.push(value));

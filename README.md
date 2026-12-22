@@ -34,6 +34,9 @@ Each game has an **i** button with how to play, the pieces, the controls and, fo
 - Drag on the desktop to select icons, right click for the desktop menu, and drag a window's edge or corner to resize it.
 - **My Computer** has C: and D: drives saved in the browser (IndexedDB) on the visitor's device: folders, notes, uploads, downloads and pictures.
 - **Control Panel** has Display (wallpapers, your own picture, colour scheme), Screen saver, Sounds and About.
+- A **night shift clock** runs from 19:00 to 07:00 while you play (5, 10 or 15 minutes, set in Display). The sky goes from night to dawn and the shift ends.
+- The **call room cat** lives on the taskbar; click to pet it.
+- **Recycle Bin** holds a few silly files. **NightGuard** also finds good things.
 - The look is flat Windows XP (Luna blue frames, taskbar, green Start) over a hills wallpaper, without Aero shine.
 - After 90 quiet seconds a bubble screen saver starts and pauses the front game. Any key or pointer move ends it.
 

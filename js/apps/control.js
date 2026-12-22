@@ -67,6 +67,9 @@
         el('label', { className: 'field' }, el('span', { textContent: 'Plain colour' }), colour),
         choice('Picture position', settings.FITS, now.fit, value => settings.set({ fit: value })),
         browse, picker, note),
+      group('Night shift clock',
+        choice('A shift lasts', settings.SHIFTS, settings.get().shift, value => settings.set({ shift: Number(value) })),
+        el('p', { className: 'note', textContent: 'The clock runs from 19:00 to 07:00 while you play.' })),
       group('Appearance',
         choice('Colour scheme', { light: 'Blue', dark: 'Night' }, now.theme, value => settings.set({ theme: value })))
     ];
@@ -125,6 +128,7 @@
         'Desktop icons from the Tango Icon Library, public domain',
         'CRT effect: crt-lottes by Timothy Lottes, public domain',
         'Pixel art and game icons drawn for this arcade',
+        'Call room cat: the classic Neko sprites, from oneko.js by adryd (assets/cat-LICENSE.txt)',
         'Sounds made in your browser with the Web Audio API',
         'Wallpapers drawn for this arcade in CSS and SVG'
       ])),

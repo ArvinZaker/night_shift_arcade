@@ -6,7 +6,7 @@
   const A = window.Arcade;
   const SCORES = 'night_shift_arcade_v2';
   const GAMES = ['pagers', 'ecg', 'simulator', 'dash', 'defense', 'minesweeper'];
-  const ORDER = ['computer', 'notepad', 'browser', ...GAMES, 'control'];
+  const ORDER = ['computer', 'notepad', 'browser', ...GAMES, 'control', 'bin'];
   const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
   const WIFI = 'eduroam';
   const find = id => A.games[id] || A.apps[id];
@@ -547,6 +547,8 @@
       active.play.update(dt);
       render(active);
     }
+    const playing = Boolean(active && !active.game.app && (!active.canvas || active.play.phase === 'playing'));
+    A.shift.step(dt, playing && !document.querySelector('.saver'));
     requestAnimationFrame(loop);
   }
 
@@ -636,8 +638,12 @@
   }
 
   const clock = $('#clock');
+  // The tray shows the shift's time while one is under way.
+  A.showClock = () => {
+    clock.textContent = A.shift.label() || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
   function tick() {
-    clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    A.showClock();
     setTimeout(tick, 15000);
   }
 
