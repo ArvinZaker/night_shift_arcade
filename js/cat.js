@@ -35,12 +35,20 @@
     ticks = 0;
   }
 
+  // How far right the cat may go: it stops short of the title on the wallpaper.
+  function reach() {
+    const mark = document.querySelector('.wallmark');
+    const box = mark && mark.getBoundingClientRect();
+    const low = box && box.bottom > cat.getBoundingClientRect().top;
+    return Math.max(0, (low ? box.left : window.innerWidth) - cat.offsetWidth);
+  }
+
   function choose() {
     const roll = Math.random();
     if (mood === 'yawn') return become('sleep');
     if (mood !== 'sit') return become('sit');
     if (roll < 0.45) {
-      goal = Math.random() * Math.max(0, window.innerWidth - cat.offsetWidth);
+      goal = Math.random() * reach();
       return become(goal > x ? 'right' : 'left');
     }
     if (roll < 0.65) return become('groom');
@@ -52,14 +60,14 @@
     if (document.hidden) return;
     ticks += 1;
     if (mood === 'right' || mood === 'left') {
-      const far = Math.max(0, window.innerWidth - cat.offsetWidth);
-      goal = Math.min(goal, far);
+      goal = Math.min(goal, reach());
       const left = goal - x;
       x += Math.sign(left) * Math.min(8, Math.abs(left));
       if (Math.abs(goal - x) < 1) become('sit');
     } else if (ticks > LASTS[mood]) {
       choose();
     }
+    x = Math.min(x, reach());
     const frames = FRAMES[mood];
     const pace = mood === 'sleep' ? 8 : 2;
     const [column, row] = frames[Math.floor(ticks / pace) % frames.length];

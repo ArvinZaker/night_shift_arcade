@@ -183,7 +183,16 @@
         b.setAttribute('aria-pressed', 'true');
         onSelect();
       };
+      // iPhones send no right click, so holding a file does the same.
+      let holding = 0;
+      let held = false;
+      b.addEventListener('pointerdown', e => {
+        held = false;
+        if (e.pointerType === 'touch') holding = root.setTimeout(() => { held = true; select(); }, 500);
+      });
+      for (const end of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(end, () => root.clearTimeout(holding));
       b.addEventListener('click', e => {
+        if (held) { held = false; return; }
         if (opensAtOnce || b.getAttribute('aria-pressed') === 'true' || (e.detail === 0 && !binned)) onOpen();
         else select();
       });

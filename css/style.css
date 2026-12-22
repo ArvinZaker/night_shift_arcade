@@ -625,7 +625,7 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 /* A phone on its side: screen on the left, buttons on the right */
 @media (max-height: 520px) and (orientation: landscape) {
   .window:not(.window-app):not(.window-minesweeper) {
-    --screen: min(calc((100dvh - 106px - var(--bezel) * 2) * 4 / 3), 68vw) !important;
+    --screen: min(calc((100dvh - 118px - var(--bezel) * 2) * 4 / 3), 68vw) !important;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -636,7 +636,11 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
   .window:not(.window-app) .inspect { flex-wrap: wrap; }
   .window:is(.window-reader, .window-simulator) .shop { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   :is(.window-reader, .window-simulator) .btn.tool { padding: 2px 0; }
-  .window-minesweeper .mines-grid { --cell: calc((100dvh - 230px) / var(--cols)); }
+  /* Sweeper: counter and buttons beside the grid. The big grid scrolls. */
+  .window-minesweeper .mines { display: grid; grid-template-columns: auto auto; gap: 0 12px; align-items: start; }
+  .window-minesweeper .mines-top, .window-minesweeper .mines-tools { grid-column: 1; margin: 0 0 8px; }
+  .window-minesweeper .mines-tools { max-width: 230px; }
+  .window-minesweeper .mines-grid { --cell: max(22px, calc((100dvh - 150px) / var(--cols))); grid-column: 2; grid-row: 1 / span 3; }
 }
 
 /* ---- Windows XP (Luna) ---- */
@@ -751,3 +755,6 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 @media (max-width: 699px), (max-height: 520px) {
   .window-computer .explorer, .window-bin .explorer { width: 100%; }
 }
+
+/* A long press selects a file on a touch screen, so the browser's own menu stays away */
+.files .file { -webkit-touch-callout: none; user-select: none; }
