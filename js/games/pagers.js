@@ -111,41 +111,71 @@
     A.moveParticles(s.bits, dt);
   }
 
+  // Windows XP game look: felt table, bevelled grey blocks, no gradients.
+  function bevel(ctx, x, y, w, h, face, sunk) {
+    const light = sunk ? '#404040' : '#ffffff';
+    const dark = sunk ? '#ffffff' : '#404040';
+    ctx.fillStyle = dark;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = light;
+    ctx.fillRect(x, y, w - 3, h - 3);
+    ctx.fillStyle = face;
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+  }
+
+  // Page positions squeezed into the table, so a block is never cut off or
+  // drawn over the ward buttons and ANSWER. The rules still use y itself.
+  const at = y => 56 + ((y - 40) * (287 - 56)) / (DESK - 40);
+  const FOOT = DESK + 6; // bottom edge of the table
+
   function draw(ctx, s) {
-    ctx.fillStyle = '#0b1128';
+    ctx.fillStyle = '#ece9d8';
     ctx.fillRect(0, 0, A.W, A.H);
+    bevel(ctx, 4, 36, A.W - 8, FOOT - 36, '#0a7a33', true);
+    const top = zone(s);
     WARDS.forEach((ward, i) => {
       const x = i * COL;
-      ctx.fillStyle = i === s.lane ? '#162146' : '#0f1734';
-      ctx.fillRect(x + 2, 2, COL - 4, A.H - 4);
-      ctx.fillStyle = 'rgba(127, 227, 255, 0.09)';
-      ctx.fillRect(x + 2, zone(s), COL - 4, DESK - zone(s));
-      A.text(ctx, `${i + 1} ${ward.name}`, x + COL / 2, 18, 16, ward.color);
+      if (i === s.lane) {
+        ctx.fillStyle = '#12913f';
+        ctx.fillRect(x + 7, 39, COL - 14, FOOT - 45);
+      }
+      if (i) {
+        ctx.fillStyle = '#075c26';
+        ctx.fillRect(x - 1, 39, 2, FOOT - 45);
+      }
+      bevel(ctx, x + 6, 4, COL - 12, 28, i === s.lane ? '#ffffff' : '#ece9d8', false);
+      ctx.fillStyle = ward.color;
+      ctx.fillRect(x + 14, 11, 14, 14);
+      A.text(ctx, `${i + 1} ${ward.name}`, x + COL / 2 + 8, 19, 15, '#000000');
+      // Where a page can be answered
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x + 11, at(top), COL - 22, FOOT - 7 - at(top));
+      ctx.setLineDash([]);
     });
-    ctx.fillStyle = '#7fe3ff';
-    ctx.fillRect(0, zone(s), A.W, 2);
-    ctx.fillStyle = '#ff8ac4';
-    ctx.fillRect(0, DESK, A.W, 3);
 
     for (const p of s.pages) {
       const x = p.lane * COL + COL / 2;
-      const ready = p.y >= zone(s);
-      ctx.fillStyle = p.coffee ? '#5a3c18' : p.stat ? '#6b1735' : '#24335c';
-      ctx.fillRect(x - 54, p.y - 16, 108, 32);
-      ctx.strokeStyle = ready ? '#ffffff' : WARDS[p.lane].color;
-      ctx.lineWidth = ready ? 3 : 1.5;
-      ctx.strokeRect(x - 54, p.y - 16, 108, 32);
-      A.sprite(ctx, p.coffee ? 'coffee' : 'pager', x - 38, p.y, 24);
-      A.text(ctx, p.label, x + 13, p.y, 12);
+      const y = at(p.y);
+      const face = p.coffee ? '#ffe4b0' : p.stat ? '#ffb3b3' : '#ffffff';
+      bevel(ctx, x - 50, y - 15, 100, 30, face, false);
+      if (p.y >= top) {
+        ctx.strokeStyle = '#ffb000';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x - 48.5, y - 13.5, 97, 27);
+      }
+      A.sprite(ctx, p.coffee ? 'coffee' : 'pager', x - 34, y, 22);
+      A.text(ctx, p.label, x + 12, y + 1, 11, '#000000');
     }
 
     const rx = s.lane * COL + COL / 2;
-    ctx.fillStyle = s.jam > 0 ? '#7a869f' : '#7fe3ff';
-    ctx.fillRect(rx - 48, DESK + 14, 96, 32);
-    A.text(ctx, s.jam > 0 ? 'BUSY' : 'ANSWER', rx, DESK + 30, 14, '#0b1128');
+    const jammed = s.jam > 0;
+    bevel(ctx, rx - 50, FOOT + 8, 100, 34, '#ece9d8', jammed);
+    A.text(ctx, jammed ? 'BUSY' : 'ANSWER', rx, FOOT + 24, 14, jammed ? '#808080' : '#000000');
 
     A.drawParticles(ctx, s.bits);
-    for (const n of s.notes) A.text(ctx, n.text, n.x, n.y, 14, n.color);
+    for (const n of s.notes) A.text(ctx, n.text, n.x, n.y, 15, '#ffffff');
   }
 
   A.games.pagers = {
