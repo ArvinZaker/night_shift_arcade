@@ -420,7 +420,7 @@
   }
 
   // Germs are drawn larger than their hit size, so each kind is easy to tell.
-  const shown = type => Math.max(30, GERMS[type].size * 1.25);
+  const shown = type => Math.max(38, GERMS[type].size * 1.45);
 
   function ring(ctx, x, y, r, color, alpha) {
     ctx.beginPath();
@@ -438,10 +438,10 @@
   function draw(ctx, s) {
     floor(ctx);
     corridor(ctx, s);
-    for (const p of s.props) A.sprite(ctx, p.kind, p.x, p.y, 46);
+    for (const p of s.props) A.sprite(ctx, p.kind, p.x, p.y, 54);
 
     const end = s.path[s.path.length - 1];
-    A.sprite(ctx, 'door', end.x, end.y - 8, 52);
+    A.sprite(ctx, 'door', end.x, end.y - 8, 58);
     A.text(ctx, 'WARD', end.x, end.y + 30, 11, s.flash > 0 ? '#c00000' : '#000000');
     if (s.flash > 0) ring(ctx, end.x, end.y - 4, 34, '#e5484d', 0.9);
 
@@ -465,7 +465,7 @@
       // The tool you are dragging leaves a faint copy behind.
       const lifted = s.held && s.held.moved && s.held.tool === tool;
       ctx.globalAlpha = lifted ? 0.3 : 1;
-      A.sprite(ctx, TOOLS[tool.type].sprite, tool.x, tool.y - drop * 18, 34, 1 + squash, 1 - squash);
+      A.sprite(ctx, TOOLS[tool.type].sprite, tool.x, tool.y - drop * 18, 40, 1 + squash, 1 - squash);
       ctx.globalAlpha = 1;
       for (let i = 0; i < tool.level; i++) {
         ctx.fillStyle = '#ffd447';
