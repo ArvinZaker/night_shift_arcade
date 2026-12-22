@@ -1,4 +1,4 @@
-// Germ Defense: place cleaning tools beside looping ward corridors so germs never
+// Germ Defense: place cleaning tools beside winding ward corridors so germs never
 // reach the ward. No patients are shown or harmed: a lost game means the ward
 // closes for a deep clean.
 (function (root) {
@@ -46,12 +46,11 @@
   };
   const takes = (type, tool) => GERMS[type].takes[tool] ?? 1;
 
-  // Looping tracks: the path crosses itself, so a tool inside a loop gets
-  // several goes at the same germ.
+    // One loop or so per map: a tool placed by it gets two goes at each germ.
   const MAPS = [
-    [[-20, 200], [57, 204], [140, 167], [156, 99], [103, 68], [71, 129], [120, 213], [197, 271], [286, 236], [309, 142], [251, 91], [207, 143], [257, 226], [327, 292], [404, 256], [413, 149], [366, 106], [337, 158], [371, 237], [448, 300]],
-    [[-20, 290], [105, 274], [167, 234], [175, 149], [132, 93], [79, 154], [124, 206], [193, 247], [254, 229], [267, 119], [244, 115], [190, 133], [230, 222], [315, 266], [374, 226], [405, 145], [358, 105], [322, 144], [336, 206], [380, 283], [450, 305]],
-    [[240, -20], [229, 68], [168, 120], [86, 87], [55, 185], [113, 212], [185, 172], [178, 126], [98, 147], [113, 258], [180, 289], [291, 281], [314, 177], [374, 139], [415, 195], [394, 245], [321, 237], [313, 153], [349, 92], [435, 82], [435, 207], [448, 305]]
+    [[-20, 100], [71, 93], [119, 174], [84, 278], [163, 299], [263, 250], [306, 143], [238, 84], [188, 130], [225, 214], [311, 260], [372, 165], [414, 78], [435, 131], [418, 225], [448, 305]],
+    [[-20, 290], [75, 276], [110, 186], [69, 111], [132, 73], [205, 115], [206, 199], [246, 280], [339, 281], [388, 214], [359, 145], [303, 154], [305, 229], [384, 249], [435, 179], [440, 90]],
+    [[-20, 200], [60, 200], [145, 165], [150, 90], [90, 85], [75, 160], [140, 250], [240, 270], [285, 190], [260, 100], [340, 75], [420, 110], [410, 200], [330, 230], [350, 300], [448, 305]]
   ];
 
   // Ward furniture, set where it takes the least useful floor from the player.
@@ -383,7 +382,7 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     // Shadow, blue wall, white skirting, then the lino floor.
-    for (const [width, color, drop] of [[46, 'rgba(20, 60, 80, 0.22)', 4], [44, '#2d6f8f', 0], [37, '#ffffff', 0], [31, '#f3e3bd', 0]]) {
+    for (const [width, color, drop] of [[30, 'rgba(20, 60, 80, 0.2)', 3], [28, '#2d6f8f', 0], [23, '#ffffff', 0], [19, '#f3e3bd', 0]]) {
       ctx.lineWidth = width;
       ctx.strokeStyle = color;
       ctx.beginPath();
@@ -400,9 +399,9 @@
       ctx.translate(p.x, p.y);
       ctx.rotate(Math.atan2(q.y - p.y, q.x - p.x));
       ctx.beginPath();
-      ctx.moveTo(-3, -5);
-      ctx.lineTo(3, 0);
-      ctx.lineTo(-3, 5);
+      ctx.moveTo(-2, -4);
+      ctx.lineTo(2, 0);
+      ctx.lineTo(-2, 4);
       ctx.stroke();
       ctx.restore();
     }
@@ -421,7 +420,7 @@
   }
 
   // Germs are drawn larger than their hit size, so each kind is easy to tell.
-  const shown = type => Math.max(34, GERMS[type].size * 1.4);
+  const shown = type => Math.max(30, GERMS[type].size * 1.25);
 
   function ring(ctx, x, y, r, color, alpha) {
     ctx.beginPath();
@@ -441,12 +440,6 @@
     corridor(ctx, s);
     for (const p of s.props) A.sprite(ctx, p.kind, p.x, p.y, 46);
 
-    // Where the corridor comes in from the top, germs step out of a doorway.
-    const gate = s.path[0].y < 0 ? s.path.find(p => p.y >= 46) : null;
-    if (gate) {
-      A.bevel(ctx, gate.x - 26, 32, 52, 18, '#2d6f8f', false);
-      A.text(ctx, 'IN', gate.x, 41, 11, '#ffffff');
-    }
     const end = s.path[s.path.length - 1];
     A.sprite(ctx, 'door', end.x, end.y - 8, 52);
     A.text(ctx, 'WARD', end.x, end.y + 30, 11, s.flash > 0 ? '#c00000' : '#000000');
@@ -489,7 +482,6 @@
     }
 
     for (const g of s.germs) {
-      if (gate && g.at < gate.at) continue;
       const wobble = Math.sin(s.time * 8 + g.seed) * 0.1;
       const size = shown(g.type);
       // A slimy trail behind each germ
