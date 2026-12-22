@@ -133,7 +133,11 @@
   }
 
   function heart(ctx, x, y, r) {
-    ctx.fillStyle = 'rgba(255, 79, 129, 0.2)';
+    const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.5, r * 0.1, x, y, r * 1.4);
+    g.addColorStop(0, '#ffc2d1');
+    g.addColorStop(0.4, '#ff4f7e');
+    g.addColorStop(1, '#a30b3c');
+    ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(x, y + r);
     ctx.bezierCurveTo(x - r * 1.7, y - r * 0.1, x - r * 0.8, y - r * 1.2, x, y - r * 0.4);
@@ -143,30 +147,54 @@
 
   function draw(ctx, s) {
     const now = next(s) || { phase: 'sinus', bpm: Math.round(60 / s.pace) };
-    ctx.fillStyle = now.phase === 'torsades' ? '#3d0714' : '#220a24';
+    const wild = now.phase === 'torsades';
+    const back = ctx.createLinearGradient(0, 0, 0, A.H);
+    back.addColorStop(0, wild ? '#4a0d1c' : '#0a2a3f');
+    back.addColorStop(1, wild ? '#1c0309' : '#02101c');
+    ctx.fillStyle = back;
     ctx.fillRect(0, 0, A.W, A.H);
-    // The heart swells as a spike reaches the line.
-    const near = Math.min(...s.beats.map(b => Math.abs(b.x - GATE)), 60);
-    heart(ctx, A.W / 2, A.H * 0.4, 62 + (60 - near) * 0.5);
+    ctx.fillStyle = 'rgba(120, 230, 255, 0.09)';
+    for (let x = 0; x < A.W; x += 20) ctx.fillRect(x, 0, x % 100 ? 1 : 2, A.H);
+    for (let y = 0; y < A.H; y += 20) ctx.fillRect(0, y, A.W, y % 100 ? 1 : 2);
 
     ctx.fillStyle = 'rgba(255, 209, 102, 0.12)';
-    ctx.fillRect(GATE - GOOD, 40, GOOD * 2, A.H - 80);
-    ctx.fillStyle = 'rgba(255, 209, 102, 0.2)';
-    ctx.fillRect(GATE - PERFECT, 40, PERFECT * 2, A.H - 80);
+    ctx.fillRect(GATE - GOOD, 50, GOOD * 2, A.H - 70);
+    ctx.fillStyle = 'rgba(255, 209, 102, 0.22)';
+    ctx.fillRect(GATE - PERFECT, 50, PERFECT * 2, A.H - 70);
     ctx.fillStyle = '#ffd166';
-    ctx.fillRect(GATE - 1, 40, 2, A.H - 80);
+    ctx.fillRect(GATE - 1, 50, 2, A.H - 70);
 
-    ctx.strokeStyle = s.streak >= 8 ? '#ffd166' : '#ff4f81';
-    ctx.lineWidth = 5;
+    const color = s.streak >= 8 ? '#ffd166' : '#4dff9a';
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     ctx.beginPath();
     trace(s.beats).forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Readout bar with a heart that swells as a spike reaches the line.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    ctx.beginPath();
+    ctx.roundRect(8, 6, A.W - 16, 36, 10);
+    ctx.fill();
+    const near = Math.min(...s.beats.map(b => Math.abs(b.x - GATE)), 60);
+    heart(ctx, A.W - 130, 24, 10 + (60 - near) * 0.09);
+    A.text(ctx, `${now.bpm} BPM`, A.W - 18, 25, 18, '#4dff9a', 'right');
+    A.text(ctx, PHASES[now.phase].name, 20, 25, 18, now.phase === 'sinus' ? '#8fe9ff' : '#ffd166', 'left');
+    // Glass reflection across the top of the screen
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(A.W, 0);
+    ctx.quadraticCurveTo(A.W * 0.4, 70, 0, A.H * 0.55);
+    ctx.fill();
 
     A.drawParticles(ctx, s.bits);
-    if (s.note && s.note.life > 0) A.text(ctx, s.note.text, A.W / 2, 62, 20, s.note.color);
-    A.text(ctx, `${now.bpm} BPM`, A.W - 14, 22, 18, '#ff9ab5', 'right');
-    A.text(ctx, PHASES[now.phase].name, 14, 22, 18, now.phase === 'sinus' ? '#ff9ab5' : '#ffd166', 'left');
+    if (s.note && s.note.life > 0) A.text(ctx, s.note.text, A.W / 2, 68, 20, s.note.color);
   }
 
   A.games.ecg = {

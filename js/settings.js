@@ -5,9 +5,9 @@
   const A = root.Arcade = root.Arcade || { games: {} };
   const KEY = 'night_shift_arcade_settings_2';
 
-  const WALLPAPERS = { hills: 'Hills', night: 'Night sky', ward: 'Ward tiles', sunset: 'Sunrise', plain: 'Plain colour', custom: 'My picture' };
+  const WALLPAPERS = { hills: 'Aero hills', night: 'Night sky', ward: 'Ward tiles', sunset: 'Sunrise', plain: 'Plain colour', custom: 'My picture' };
   const FITS = { cover: 'Fill', contain: 'Fit', stretch: 'Stretch', center: 'Center', tile: 'Tile' };
-  const DEFAULTS = { theme: 'light', wallpaper: 'hills', colour: '#3a6ea5', picture: null, fit: 'cover', crt: false, crtStrength: 50 };
+  const DEFAULTS = { theme: 'light', wallpaper: 'hills', colour: '#3a6ea5', picture: null, fit: 'cover', crt: false, crtStrength: 50, saver: 90 };
 
   let settings = { ...DEFAULTS };
   try {
@@ -62,5 +62,7 @@
     return apply();
   }
 
-  A.settings = { get: () => ({ ...settings }), set, apply, WALLPAPERS, FITS };
+  const SAVERS = { 0: 'Off', 30: 'After 30 seconds', 90: 'After 90 seconds', 300: 'After 5 minutes' };
+
+  A.settings = { get: () => ({ ...settings }), set, apply, WALLPAPERS, FITS, SAVERS };
 })(window);

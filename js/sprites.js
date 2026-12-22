@@ -172,6 +172,11 @@
   A.sprite = (ctx, name, x, y, size, sx = 1, sy = 1) => {
     const w = size * sx;
     const h = size * sy;
+    if (A.art && A.art[name]) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(A.artImage(name), x - w / 2, y - h / 2, w, h);
+      return;
+    }
     if (typeof document !== 'undefined') {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(bitmap(name), x - w / 2, y - h / 2, w, h);
@@ -204,6 +209,14 @@
       img.width = img.height = size;
       img.className = 'ico';
       img.draggable = false;
+      return img;
+    }
+    if (A.art && A.art[name]) {
+      const img = document.createElement('img');
+      img.src = A.artURL(name);
+      img.alt = '';
+      img.width = img.height = size;
+      img.className = 'ico';
       return img;
     }
     const canvas = document.createElement('canvas');

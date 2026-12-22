@@ -72,6 +72,15 @@
     ];
   }
 
+  function saver(env) {
+    const settings = env.settings;
+    const preview = el('button', { type: 'button', className: 'btn primary', textContent: 'Preview' });
+    preview.addEventListener('click', () => A.screensaver.start());
+    return [group('Bubbles',
+      choice('Start', settings.SAVERS, settings.get().saver, value => { settings.set({ saver: Number(value) }); A.screensaver.arm(); }),
+      preview)];
+  }
+
   function sounds() {
     const sound = root.ArcadeSound;
     const now = sound.get();
@@ -117,7 +126,7 @@
         'CRT effect: crt-lottes by Timothy Lottes, public domain',
         'Pixel art and game icons drawn for this arcade',
         'Sounds made in your browser with the Web Audio API',
-        'Backgrounds drawn with CSS'
+        'Wallpapers and game art drawn for this arcade in CSS and SVG'
       ])),
       group('Your data',
         el('p', { textContent: 'Scores, settings and the C: and D: drives stay in this browser. Nothing is sent anywhere.' }),
@@ -126,9 +135,10 @@
   }
 
   const PAGES = {
-    display: { title: 'Display', icon: 'display', build: display },
-    sounds: { title: 'Sounds', icon: 'speaker', build: sounds },
-    about: { title: 'About', icon: 'info', build: about }
+    display: { title: 'Display', text: 'Background and colours', icon: 'display', build: display },
+    saver: { title: 'Screen saver', text: 'Bubbles after a quiet spell', icon: 'picture', build: saver },
+    sounds: { title: 'Sounds', text: 'Volume and sound effects', icon: 'speaker', build: sounds },
+    about: { title: 'About', text: 'Credits and your data', icon: 'info', build: about }
   };
 
   function view(box, env) {
@@ -136,8 +146,9 @@
     box.append(panel);
 
     function home() {
-      panel.replaceChildren(el('div', { className: 'files' }, ...Object.entries(PAGES).map(([id, page]) => {
-        const b = el('button', { type: 'button', className: 'file' }, A.icon(page.icon, 40), el('span', { textContent: page.title }));
+      panel.replaceChildren(el('h3', { textContent: 'Pick a category' }), el('div', { className: 'cards' }, ...Object.entries(PAGES).map(([id, page]) => {
+        const b = el('button', { type: 'button', className: 'card' }, A.icon(page.icon, 48),
+          el('span', {}, el('strong', { textContent: page.title }), el('small', { textContent: page.text })));
         b.addEventListener('click', () => show(id));
         return b;
       })));

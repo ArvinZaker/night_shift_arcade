@@ -433,6 +433,7 @@
   function open(id, page) {
     closePopups();
     let view = windows.get(id);
+    const fresh = !view;
     if (!view) {
       view = build(find(id), page);
       A.sfx('open');
@@ -442,10 +443,23 @@
     view.el.hidden = false;
     focus(view);
     render(view);
+    if (fresh) widen(view);
     if (view.canvas) view.canvas.focus({ preventScroll: true });
     if (A.guide.isNew(id)) guide(view);
     window.scrollTo(0, 0);
   }
+
+  // On a short screen a tall game puts its buttons beside the picture, so
+  // nothing is cut off.
+  function widen(view) {
+    if (!view.canvas || compact()) return;
+    const el = view.el;
+    if (el.scrollHeight <= el.clientHeight + 2 && el.scrollWidth <= el.clientWidth + 2) return;
+    resize(view, 720);
+    el.style.left = `${Math.max(0, (window.innerWidth - el.offsetWidth) / 2)}px`;
+  }
+
+  A.pauseFront = () => { if (active) active.play.pause(); };
 
   function frontmost() {
     return [...windows.values()]

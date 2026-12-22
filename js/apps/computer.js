@@ -207,11 +207,16 @@
             const b = item(`Local Disk (${letter})`, 'disk', `${sizeText(used)} used`, () => say(`Click again to open ${letter}`), open);
             return b;
           }));
+          const folders = ['My Documents', 'My Pictures', 'Call Room'].map(name =>
+            item(name, 'folder', '', () => say(`Click again to open ${name}`), () => goTo(name)));
           tools.replaceChildren();
-          main.replaceChildren(...drives);
+          const heading = text => el('h4', { textContent: text });
+          main.classList.add('root');
+          main.replaceChildren(heading('Hard disk drives'), ...drives, heading('Folders'), ...folders);
           say('Saved in this browser, on this device.');
           return;
         }
+        main.classList.remove('root');
         const nodes = await drive.list(here);
         if (selected) selected = nodes.find(n => n.id === selected.id) || null;
         main.replaceChildren(...nodes.map(node => {
