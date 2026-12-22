@@ -36,7 +36,7 @@ Each game has an **i** button with how to play, the pieces, the controls and, fo
 - **Control Panel** has Display (wallpapers, your own picture, colour scheme), Screen saver, Sounds and About.
 - A **night shift clock** runs from 19:00 to 07:00 while you play (5, 10 or 15 minutes, set in Display). The sky goes from night to dawn and the shift ends.
 - The **call room cat** lives on the taskbar; click to pet it.
-- **Recycle Bin** holds a few silly files. **NightGuard** also finds good things.
+- **Recycle Bin** is an Explorer window: deleted files go there and can be restored. Explorer has Back, Forward and Up, with its own navigation click. **NightGuard** also finds good things.
 - The look is flat Windows XP (Luna blue frames, taskbar, green Start) over a hills wallpaper, without Aero shine.
 - After 90 quiet seconds a bubble screen saver starts and pauses the front game. Any key or pointer move ends it.
 

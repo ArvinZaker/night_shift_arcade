@@ -694,7 +694,7 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 .mines-grid { --cell: var(--cell-size, min(40px, calc((100vw - 60px) / var(--cols)), calc((100dvh - 300px) / var(--cols)))); }
 
 /* App windows are only as tall as what they hold */
-.window-computer .explorer, .window-control .panel { height: var(--app-height, min(350px, calc(100dvh - 140px))); }
+.window-computer .explorer, .window-bin .explorer, .window-control .panel { height: var(--app-height, min(350px, calc(100dvh - 140px))); }
 .window-control .panel { width: min(440px, calc(100vw - 20px)); }
 .panel h3 { margin: 4px 8px 0; font-size: 15px; }
 .files.root h4 { flex-basis: 100%; margin: 4px 0 0; padding-bottom: 3px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
@@ -717,7 +717,7 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 
 @media (max-width: 699px), (max-height: 520px) {
   .window { box-shadow: none; border-radius: 0; }
-  .window-computer .explorer, .window-control .panel { height: 100%; }
+  .window-computer .explorer, .window-bin .explorer, .window-control .panel { height: 100%; }
 }
 
 /* Night shift clock: a tint over the wallpaper, stars, then a rising sun */
@@ -732,12 +732,10 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 .shift-over { position: fixed; z-index: 3500; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(320px, calc(100vw - 30px)); display: grid; gap: 10px; justify-items: center; padding: 18px; text-align: center; color: var(--text); background: var(--face); border: 3px solid var(--frame); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
 .shift-over h3, .shift-over p { margin: 0; }
 
-/* Good things the antivirus finds, and the Recycle Bin */
+/* Good things the antivirus finds */
 .guard-good .guard-title { list-style: none; margin-left: -18px; font-weight: 700; }
 .guard-good:empty { display: none; }
-.bin { display: grid; gap: 8px; justify-items: start; padding: 12px; width: min(420px, calc(100vw - 20px)); min-height: 280px; align-content: start; }
-.bin .files { min-height: 150px; }
-.bin-text { margin: 0; font-size: 13px; }
+.explorer .btn:disabled { opacity: 0.4; cursor: default; }
 
 /* The call room cat, sitting on the taskbar */
 .cat { position: fixed; z-index: 999; bottom: calc(38px + var(--bezel)); width: 64px; height: 64px; padding: 0; border: 0; background: transparent; cursor: pointer; }
@@ -746,4 +744,10 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 /* On a phone an open window fills the screen, so the cat steps out of the way. */
 @media (max-width: 699px), (max-height: 520px) {
   body:has(.window:not([hidden])) .cat { display: none; }
+}
+
+/* Explorer windows keep one width, whatever the folder holds */
+.window-computer .explorer, .window-bin .explorer { width: var(--screen); max-width: 100%; }
+@media (max-width: 699px), (max-height: 520px) {
+  .window-computer .explorer, .window-bin .explorer { width: 100%; }
 }

@@ -90,8 +90,8 @@
     }
 
     async function remove() {
-      if (!note || !root.confirm(`Delete "${note.name}"? This cannot be undone.`)) return;
-      await drive.remove(note.id);
+      if (!note || !root.confirm(`Send "${note.name}" to the Recycle Bin?`)) return;
+      await drive.recycle(note.id);
       note = null;
       area.value = saved = '';
       say('New note');

@@ -6,6 +6,8 @@
 
   const EFFECTS = {
     startup: [[392, 0.18, 'triangle', 0.07], [523, 0.18, 'triangle', 0.07, null, 0.14], [784, 0.4, 'triangle', 0.07, null, 0.28]],
+    // Our own short click for moving between folders and pages.
+    nav: [[1900, 0.012, 'square', 0.035], [520, 0.035, 'triangle', 0.09, 260, 0.008]],
     open: [[440, 0.07, 'triangle', 0.06, 660]],
     close: [[520, 0.07, 'triangle', 0.06, 300]],
     error: [[220, 0.18, 'square', 0.06], [165, 0.22, 'square', 0.06, null, 0.12]],
@@ -26,6 +28,7 @@
   // The events listed in the Sounds panel, and which effects each one covers.
   const EVENTS = {
     'Start up': ['startup'],
+    'Navigation': ['nav'],
     'Open a window': ['open'],
     'Close a window': ['close'],
     'Error': ['error'],

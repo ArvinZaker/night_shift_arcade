@@ -129,7 +129,7 @@
         'CRT effect: crt-lottes by Timothy Lottes, public domain',
         'Pixel art and game icons drawn for this arcade',
         'Call room cat: the classic Neko sprites, from oneko.js by adryd (assets/cat-LICENSE.txt)',
-        'Sounds made in your browser with the Web Audio API',
+        'Sounds, including the navigation click, made in your browser with the Web Audio API',
         'Wallpapers drawn for this arcade in CSS and SVG'
       ])),
       group('Your data',
@@ -150,6 +150,7 @@
     box.append(panel);
 
     function home() {
+      A.sfx('nav');
       panel.replaceChildren(el('h3', { textContent: 'Pick a category' }), el('div', { className: 'cards' }, ...Object.entries(PAGES).map(([id, page]) => {
         const b = el('button', { type: 'button', className: 'card' }, A.icon(page.icon, 48),
           el('span', {}, el('strong', { textContent: page.title }), el('small', { textContent: page.text })));
@@ -160,6 +161,7 @@
 
     function show(id) {
       if (!PAGES[id]) return home();
+      A.sfx('nav');
       const back = el('button', { type: 'button', className: 'btn', textContent: 'Back' });
       back.addEventListener('click', home);
       panel.replaceChildren(el('div', { className: 'row panel-head' }, back, el('h3', { textContent: PAGES[id].title })), ...PAGES[id].build(env));

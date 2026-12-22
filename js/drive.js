@@ -5,6 +5,16 @@
 
   const A = root.Arcade = root.Arcade || { games: {} };
   const DRIVES = ['C:', 'D:'];
+  const BIN = 'bin';
+  // Left in the Recycle Bin the first time, as real files.
+  const DISCARDED = [
+    ['sleep_schedule.xls', 'Column A: bedtime. Column B: what really happened. Column B is much longer.'],
+    ['meal_prep_plan.doc', 'Monday: quinoa bowl. Tuesday: quinoa bowl. Wednesday to Sunday: crackers from the ward kitchen.'],
+    ['inbox_zero.txt', 'Day 1: 4 unread. Day 2: 212 unread. This file was not opened again.'],
+    ['gym_membership.pdf', 'Visits this year: 1. It was to use the shower.'],
+    ['one_quiet_night.tmp', 'Do not say the word. You know the word.'],
+    ['note_to_self.txt', 'You are doing better than you think. Eat something.']
+  ];
   const MAX_FILE = 25 * 1024 * 1024;
 
   // Used when there is no IndexedDB (tests, or storage turned off).
@@ -93,6 +103,26 @@
       await backend.del(id);
     }
 
+    // Deleting sends a file to the Recycle Bin and remembers where it was.
+    async function recycle(id) {
+      const node = await get(id);
+      if (node && node.parent !== BIN) await backend.put({ ...node, from: node.parent, parent: BIN, name: await freeName(BIN, node.name, id) });
+    }
+
+    // Back to its old folder, or to C: if that folder is gone or deleted too.
+    async function restore(id) {
+      const node = await get(id);
+      if (!node || node.parent !== BIN) return;
+      const { drive } = await path(node.from);
+      const parent = DRIVES.includes(drive) ? node.from : 'C:';
+      const { from, ...rest } = node;
+      await backend.put({ ...rest, parent, name: await freeName(parent, node.name, id) });
+    }
+
+    async function empty() {
+      for (const node of await list(BIN)) await remove(node.id);
+    }
+
     // The chain of folders from the drive down to `id`.
     async function path(id) {
       const chain = [];
@@ -127,10 +157,17 @@
       });
     }
 
-    let ready = null;
-    const start = () => ready || (ready = seed());
+    // Once only, so an emptied bin stays empty.
+    async function fillBin() {
+      if (await get('bin-filled')) return;
+      await backend.put({ id: 'bin-filled', parent: null, type: 'marker', name: '' });
+      for (const [name, data] of DISCARDED) await add({ parent: BIN, name, mime: 'text/plain', data });
+    }
 
-    return { start, list, get, add, write, rename, remove, path, used };
+    let ready = null;
+    const start = () => ready || (ready = seed().then(fillBin));
+
+    return { start, list, get, add, write, rename, remove, recycle, restore, empty, path, used };
   }
 
   A.createDrive = createDrive;

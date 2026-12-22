@@ -31,6 +31,24 @@ function run(game, state, limit, robot) {
 }
 
 const checks = {
+  async 'bin: delete, restore and empty'() {
+    const drive = A.createDrive(A.memoryStore());
+    await drive.start();
+    assert.strictEqual((await drive.list('bin')).length, 6);
+    const folder = await drive.add({ parent: 'C:', name: 'Ward', type: 'folder' });
+    const note = await drive.add({ parent: folder.id, name: 'a.txt', data: 'x' });
+    await drive.recycle(note.id);
+    assert.strictEqual((await drive.list(folder.id)).length, 0);
+    await drive.restore(note.id);
+    assert.strictEqual((await drive.get(note.id)).parent, folder.id);
+    await drive.recycle(note.id);
+    await drive.recycle(folder.id);
+    await drive.restore(note.id);
+    assert.strictEqual((await drive.get(note.id)).parent, 'C:');
+    await drive.empty();
+    assert.strictEqual((await drive.list('bin')).length, 0);
+  },
+
   'shift: runs from 19:00 to 07:00 and the sky brightens'() {
     const shift = require('../js/shift.js');
     assert.strictEqual(shift.time(0), '19:00');
