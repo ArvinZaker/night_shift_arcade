@@ -112,17 +112,6 @@
   }
 
   // Windows XP game look: felt table, bevelled grey blocks, no gradients.
-  function bevel(ctx, x, y, w, h, face, sunk) {
-    const light = sunk ? '#404040' : '#ffffff';
-    const dark = sunk ? '#ffffff' : '#404040';
-    ctx.fillStyle = dark;
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = light;
-    ctx.fillRect(x, y, w - 3, h - 3);
-    ctx.fillStyle = face;
-    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
-  }
-
   // Page positions squeezed into the table, so a block is never cut off or
   // drawn over the ward buttons and ANSWER. The rules still use y itself.
   const at = y => 56 + ((y - 40) * (287 - 56)) / (DESK - 40);
@@ -131,7 +120,7 @@
   function draw(ctx, s) {
     ctx.fillStyle = '#ece9d8';
     ctx.fillRect(0, 0, A.W, A.H);
-    bevel(ctx, 4, 36, A.W - 8, FOOT - 36, '#0a7a33', true);
+    A.bevel(ctx, 4, 36, A.W - 8, FOOT - 36, '#0a7a33', true);
     const top = zone(s);
     WARDS.forEach((ward, i) => {
       const x = i * COL;
@@ -143,7 +132,7 @@
         ctx.fillStyle = '#075c26';
         ctx.fillRect(x - 1, 39, 2, FOOT - 45);
       }
-      bevel(ctx, x + 6, 4, COL - 12, 28, i === s.lane ? '#ffffff' : '#ece9d8', false);
+      A.bevel(ctx, x + 6, 4, COL - 12, 28, i === s.lane ? '#ffffff' : '#ece9d8', false);
       ctx.fillStyle = ward.color;
       ctx.fillRect(x + 14, 11, 14, 14);
       A.text(ctx, `${i + 1} ${ward.name}`, x + COL / 2 + 8, 19, 15, '#000000');
@@ -159,7 +148,7 @@
       const x = p.lane * COL + COL / 2;
       const y = at(p.y);
       const face = p.coffee ? '#ffe4b0' : p.stat ? '#ffb3b3' : '#ffffff';
-      bevel(ctx, x - 50, y - 15, 100, 30, face, false);
+      A.bevel(ctx, x - 50, y - 15, 100, 30, face, false);
       if (p.y >= top) {
         ctx.strokeStyle = '#ffb000';
         ctx.lineWidth = 3;
@@ -171,7 +160,7 @@
 
     const rx = s.lane * COL + COL / 2;
     const jammed = s.jam > 0;
-    bevel(ctx, rx - 50, FOOT + 8, 100, 34, '#ece9d8', jammed);
+    A.bevel(ctx, rx - 50, FOOT + 8, 100, 34, '#ece9d8', jammed);
     A.text(ctx, jammed ? 'BUSY' : 'ANSWER', rx, FOOT + 24, 14, jammed ? '#808080' : '#000000');
 
     A.drawParticles(ctx, s.bits);

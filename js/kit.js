@@ -21,6 +21,16 @@
     ctx.fillText(str, x, y);
   };
 
+  // A raised (or sunk) block with the hard edges of a Windows XP game.
+  A.bevel = (ctx, x, y, w, h, face, sunk) => {
+    ctx.fillStyle = sunk ? '#ffffff' : '#404040';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = sunk ? '#404040' : '#ffffff';
+    ctx.fillRect(x, y, w - 3, h - 3);
+    ctx.fillStyle = face;
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+  };
+
   A.burst = (list, x, y, color, count = 10, speed = 90) => {
     for (let i = 0; i < count; i++) {
       const angle = (i / count) * Math.PI * 2 + Math.random();
