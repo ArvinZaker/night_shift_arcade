@@ -1,4 +1,4 @@
-// Germ Defense: place cleaning tools beside a winding hallway so germs never
+// Germ Defense: place cleaning tools beside looping ward corridors so germs never
 // reach the ward. No patients are shown or harmed: a lost game means the ward
 // closes for a deep clean.
 (function (root) {
@@ -46,22 +46,54 @@
   };
   const takes = (type, tool) => GERMS[type].takes[tool] ?? 1;
 
-  // Ward corridors: straight runs and square corners, ending at the ward door.
+  // Looping tracks: the path crosses itself, so a tool inside a loop gets
+  // several goes at the same germ.
   const MAPS = [
-    [[-20, 80], [80, 80], [80, 310], [210, 310], [210, 80], [300, 80], [300, 250], [430, 250], [430, 306], [448, 306]],
-    [[-20, 300], [130, 300], [130, 190], [50, 190], [50, 80], [230, 80], [230, 300], [340, 300], [340, 80], [440, 80], [440, 190]],
-    [[270, -20], [270, 80], [70, 80], [70, 190], [410, 190], [410, 70], [440, 70], [440, 250], [240, 250], [240, 310], [452, 310]]
+    [[-20, 200], [57, 204], [140, 167], [156, 99], [103, 68], [71, 129], [120, 213], [197, 271], [286, 236], [309, 142], [251, 91], [207, 143], [257, 226], [327, 292], [404, 256], [413, 149], [366, 106], [337, 158], [371, 237], [448, 300]],
+    [[-20, 290], [105, 274], [167, 234], [175, 149], [132, 93], [79, 154], [124, 206], [193, 247], [254, 229], [267, 119], [244, 115], [190, 133], [230, 222], [315, 266], [374, 226], [405, 145], [358, 105], [322, 144], [336, 206], [380, 283], [450, 305]],
+    [[240, -20], [229, 68], [168, 120], [86, 87], [55, 185], [113, 212], [185, 172], [178, 126], [98, 147], [113, 258], [180, 289], [291, 281], [314, 177], [374, 139], [415, 195], [394, 245], [321, 237], [313, 153], [349, 92], [435, 82], [435, 207], [448, 305]]
   ];
 
-  // The corridor through the map points, cut into short pieces.
-  function route(points) {
-    const out = [points[0]];
-    for (let i = 1; i < points.length; i++) {
-      const [ax, ay] = points[i - 1];
-      const [bx, by] = points[i];
-      const steps = Math.ceil(Math.hypot(bx - ax, by - ay) / 6);
-      for (let k = 1; k <= steps; k++) out.push([ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps]);
+  // Ward furniture, set where it takes the least useful floor from the player.
+  const KINDS = ['bed', 'drip', 'cabinet', 'sink', 'bed', 'drip'];
+  function furnish(path) {
+    const end = path[path.length - 1];
+    const spare = [];
+    for (let x = 30; x <= A.W - 30; x += 10) {
+      for (let y = 72; y <= A.H - 32; y += 10) {
+        if (path.some(p => Math.hypot(p.x - x, p.y - y) < 46)) continue;
+        if (Math.hypot(end.x - x, end.y - y) < 70) continue;
+        spare.push({ x, y, near: path.filter(p => Math.hypot(p.x - x, p.y - y) < 90).length });
+      }
     }
+    spare.sort((a, b) => a.near - b.near || a.y - b.y || a.x - b.x);
+    const chosen = [];
+    for (const spot of spare) {
+      if (chosen.length === KINDS.length) break;
+      if (chosen.some(c => Math.hypot(c.x - spot.x, c.y - spot.y) < 80)) continue;
+      chosen.push({ x: spot.x, y: spot.y, kind: KINDS[chosen.length] });
+    }
+    return chosen;
+  }
+
+  // A smooth curve through the map points, cut into short straight pieces.
+  function curve(points) {
+    const out = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const p0 = points[Math.max(0, i - 1)];
+      const p1 = points[i];
+      const p2 = points[i + 1];
+      const p3 = points[Math.min(points.length - 1, i + 2)];
+      for (let step = 0; step < 14; step++) {
+        const t = step / 14;
+        out.push([0, 1].map(k => 0.5 * (
+          2 * p1[k] + (p2[k] - p0[k]) * t +
+          (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t +
+          (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t
+        )));
+      }
+    }
+    out.push(points[points.length - 1]);
     let length = 0;
     return out.map(([x, y], i) => {
       if (i) length += Math.hypot(x - out[i - 1][0], y - out[i - 1][1]);
@@ -86,9 +118,9 @@
   // With no map given, the player gets the map screen before the game starts.
   function create(map, setup = map === undefined) {
     if (map === undefined) map = Math.floor(Math.random() * MAPS.length);
-    const path = route(MAPS[map]);
+    const path = curve(MAPS[map]);
     const s = {
-      path, wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
+      path, props: furnish(path), wave: 0, cleared: 0, clean: CLEAN, coins: 170, tools: [], germs: [], shots: [], rings: [], bits: [],
       queue: [], wait: 0, running: false, won: false, banner: null, flash: 0, time: 0,
       choice: null, picked: null, ghost: null, moving: null, held: null, resistance: {}, next: FIRST_BREAK, speed: 1,
       cards: [], seen: new Set(), map, setup
@@ -120,6 +152,7 @@
     const end = s.path[s.path.length - 1];
     if (Math.hypot(x - end.x, y - end.y) < 44) return false;
     if (s.path.some(p => Math.hypot(x - p.x, y - p.y) < PATH_GAP)) return false;
+    if (s.props.some(p => Math.hypot(x - p.x, y - p.y) < 30)) return false;
     return !s.tools.some(t => t !== self && Math.hypot(x - t.x, y - t.y) < TOOL_GAP);
   }
 
@@ -346,20 +379,49 @@
     }
   }
 
-  function hallway(ctx, s) {
-    ctx.lineCap = 'butt';
-    ctx.lineJoin = 'miter';
-    for (const [width, color, dash] of [[38, '#404040', []], [32, '#fffbe8', []], [3, '#b0a890', [8, 10]]]) {
+  function corridor(ctx, s) {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Shadow, blue wall, white skirting, then the lino floor.
+    for (const [width, color, drop] of [[46, 'rgba(20, 60, 80, 0.22)', 4], [44, '#2d6f8f', 0], [37, '#ffffff', 0], [31, '#f3e3bd', 0]]) {
       ctx.lineWidth = width;
       ctx.strokeStyle = color;
-      ctx.setLineDash(dash);
-      ctx.lineDashOffset = -s.time * 18;
       ctx.beginPath();
-      s.path.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      s.path.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y + drop) : ctx.moveTo(p.x, p.y + drop)));
       ctx.stroke();
     }
-    ctx.setLineDash([]);
+    // Chevrons show which way the germs walk
+    ctx.strokeStyle = '#c4a96c';
+    ctx.lineWidth = 3;
+    for (let d = (s.time * 18) % 34; d < length(s); d += 34) {
+      const p = along(s.path, d);
+      const q = along(s.path, d + 4);
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.atan2(q.y - p.y, q.x - p.x));
+      ctx.beginPath();
+      ctx.moveTo(-3, -5);
+      ctx.lineTo(3, 0);
+      ctx.lineTo(-3, 5);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
+
+  // Ward floor: large pale tiles with thin joints.
+  function floor(ctx) {
+    ctx.fillStyle = '#bcd9e4';
+    ctx.fillRect(0, 0, A.W, A.H);
+    for (let x = 0; x < A.W; x += 40) {
+      for (let y = 0; y < A.H; y += 40) {
+        ctx.fillStyle = ((x + y) / 40) % 2 ? '#cde5ee' : '#d8ecf3';
+        ctx.fillRect(x + 1, y + 1, 38, 38);
+      }
+    }
+  }
+
+  // Germs are drawn larger than their hit size, so each kind is easy to tell.
+  const shown = type => Math.max(34, GERMS[type].size * 1.4);
 
   function ring(ctx, x, y, r, color, alpha) {
     ctx.beginPath();
@@ -375,22 +437,18 @@
   }
 
   function draw(ctx, s) {
-    ctx.fillStyle = '#c0c0c0';
-    ctx.fillRect(0, 0, A.W, A.H);
-    for (let x = 0; x < A.W; x += 40) {
-      for (let y = 0; y < A.H; y += 40) {
-        ctx.fillStyle = '#e4e4e4';
-        ctx.fillRect(x, y, 40, 2);
-        ctx.fillRect(x, y, 2, 40);
-        ctx.fillStyle = '#909090';
-        ctx.fillRect(x, y + 38, 40, 2);
-        ctx.fillRect(x + 38, y, 2, 40);
-      }
-    }
-    hallway(ctx, s);
+    floor(ctx);
+    corridor(ctx, s);
+    for (const p of s.props) A.sprite(ctx, p.kind, p.x, p.y, 46);
 
+    // Where the corridor comes in from the top, germs step out of a doorway.
+    const gate = s.path[0].y < 0 ? s.path.find(p => p.y >= 46) : null;
+    if (gate) {
+      A.bevel(ctx, gate.x - 26, 32, 52, 18, '#2d6f8f', false);
+      A.text(ctx, 'IN', gate.x, 41, 11, '#ffffff');
+    }
     const end = s.path[s.path.length - 1];
-    A.sprite(ctx, 'door', end.x, end.y - 4, 48);
+    A.sprite(ctx, 'door', end.x, end.y - 8, 52);
     A.text(ctx, 'WARD', end.x, end.y + 30, 11, s.flash > 0 ? '#c00000' : '#000000');
     if (s.flash > 0) ring(ctx, end.x, end.y - 4, 34, '#e5484d', 0.9);
 
@@ -414,7 +472,7 @@
       // The tool you are dragging leaves a faint copy behind.
       const lifted = s.held && s.held.moved && s.held.tool === tool;
       ctx.globalAlpha = lifted ? 0.3 : 1;
-      A.sprite(ctx, TOOLS[tool.type].sprite, tool.x, tool.y - drop * 18, 32, 1 + squash, 1 - squash);
+      A.sprite(ctx, TOOLS[tool.type].sprite, tool.x, tool.y - drop * 18, 34, 1 + squash, 1 - squash);
       ctx.globalAlpha = 1;
       for (let i = 0; i < tool.level; i++) {
         ctx.fillStyle = '#ffd447';
@@ -431,22 +489,31 @@
     }
 
     for (const g of s.germs) {
+      if (gate && g.at < gate.at) continue;
       const wobble = Math.sin(s.time * 8 + g.seed) * 0.1;
-      const size = GERMS[g.type].size;
+      const size = shown(g.type);
+      // A slimy trail behind each germ
+      ctx.fillStyle = 'rgba(88, 190, 50, 0.35)';
+      for (let i = 1; i <= 3; i++) {
+        const back = along(s.path, Math.max(0, g.at - i * 9));
+        ctx.beginPath();
+        ctx.arc(back.x + Math.sin(g.seed + i * 2) * 4, back.y + 8, 5 - i, 0, Math.PI * 2);
+        ctx.fill();
+      }
       A.sprite(ctx, g.type, g.x, g.y + Math.sin(s.time * 6 + g.seed) * 2, size, 1 + wobble, 1 - wobble);
       if (g.hit > 0) ring(ctx, g.x, g.y, size / 2, '#ffffff', 0.8);
       // A gold shell that gets brighter as this kind of germ grows resistant.
       const level = s.resistance[g.type] || 0;
-      if (level >= 0.15) ring(ctx, g.x, g.y, size / 2 + 2, '#ffd447', Math.min(1, level * 1.3));
+      if (level >= 0.15) ring(ctx, g.x, g.y, size / 2 + 2, '#ffb000', Math.min(1, level * 1.3));
       if (g.slow > 0) {
         ring(ctx, g.x - size / 3, g.y + size / 3, 4, '#ffffff', 0.9);
         ring(ctx, g.x + size / 3, g.y - size / 4, 3, '#ffffff', 0.9);
       }
       if (g.hp < g.full) {
         ctx.fillStyle = '#14162b';
-        ctx.fillRect(g.x - 12, g.y - size / 2 - 7, 24, 4);
+        ctx.fillRect(g.x - 13, g.y - size / 2 - 7, 26, 5);
         ctx.fillStyle = '#4cd679';
-        ctx.fillRect(g.x - 12, g.y - size / 2 - 7, 24 * Math.max(0, g.hp / g.full), 4);
+        ctx.fillRect(g.x - 12, g.y - size / 2 - 6, 24 * Math.max(0, g.hp / g.full), 3);
       }
     }
 

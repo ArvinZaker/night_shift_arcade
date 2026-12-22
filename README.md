@@ -41,7 +41,7 @@ Each game has an **i** button with how to play, the pieces, the controls and, fo
 
 - `js/kit.js`: the shared ready, playing, paused and over cycle, text and particles.
 - `js/sprites.js`: all pixel art.
-- `js/art.js`: unused glossy art, not loaded.
+- `js/art.js`: cartoon art for Germ Defense (germs, tools, ward furniture).
 - `js/screensaver.js`: the bubbles.
 - `js/app.js`: the desktop, windows, taskbar and saved scores.
 - `js/drive.js`, `js/settings.js`, `js/sound.js`: storage, display and sound settings.

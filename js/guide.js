@@ -45,7 +45,7 @@
       keys: [[['↑', '↓'], 'Change lane'], [['Space'], 'Burst of speed'], [['Tap'], 'Tap a lane']]
     },
     defense: {
-      play: ['Pick a map, then press Play.', 'Place tools beside the hallway so germs never reach the ward.', 'Upgrade, move or sell a tool by tapping it.', 'Clear 20 waves.'],
+      play: ['Pick a map, then press Play.', 'Place tools beside the corridor so germs never reach the ward.', 'Upgrade, move or sell a tool by tapping it.', 'Clear 20 waves.'],
       pieces: defensePieces,
       keys: [[['1', '…', '7'], 'Pick a tool'], [['Space'], 'Send the wave'], [['U'], 'Upgrade'], [['M'], 'Move'], [['F'], 'Faster'], [['Esc'], 'Let go']]
     },
