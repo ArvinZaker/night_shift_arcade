@@ -781,3 +781,16 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 @media (max-width: 699px), (max-height: 520px) {
   .wallmark b { font-size: 22px; }
 }
+
+/* Quick Consult */
+.consult { display: grid; gap: 10px; padding: 14px; align-content: start; max-width: 520px; margin: 0 auto; }
+.consult h2, .consult p { margin: 0; }
+.consult-top { font-weight: 700; }
+.consult-clues { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.consult-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.consult-answers .btn { min-height: 44px; }
+.consult .btn:disabled { cursor: default; }
+.consult .btn.is-right { border-color: #157a35; background: #d7f5df; color: #0d4d21; }
+.consult .btn.is-wrong { border-color: #a32020; background: #fbe0e0; color: #7a1515; }
+.consult-after { display: grid; gap: 8px; }
+.consult-source { font-size: 12px; opacity: 0.8; }

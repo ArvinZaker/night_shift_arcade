@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- Patient chart -->
+  <rect x="8" y="6" width="32" height="39" rx="4" fill="#c98a3d" stroke="#7a4f1d" stroke-width="1.5"/>
+  <rect x="12" y="11" width="24" height="30" rx="1" fill="#ffffff"/>
+  <rect x="17" y="3" width="14" height="8" rx="2" fill="#c9d3e6" stroke="#59607a" stroke-width="1.5"/>
+  <!-- What is it? -->
+  <path d="M18 20c0-4 3-6 6.5-6s6 2.2 6 5.5c0 4.500-6 4.500-6 9" fill="none" stroke="#1d5fd0" stroke-width="4.5" stroke-linecap="round"/>
+  <circle cx="24.5" cy="35.500" r="3" fill="#1d5fd0"/>
+  <!-- Stethoscope -->
+  <path d="M5 20c-3 12 2 22 14 23 9 1 16-2 19-8" fill="none" stroke="#2a2f4a" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="39" cy="33" r="6.500" fill="#d9dcea" stroke="#2a2f4a" stroke-width="2.5"/>
+  <circle cx="39" cy="33" r="2.200" fill="#c02f6e"/>
+</svg>
