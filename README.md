@@ -34,14 +34,14 @@ Each game has an **i** button with how to play, the pieces, the controls and, fo
 - Drag on the desktop to select icons, right click for the desktop menu, and drag a window's edge or corner to resize it.
 - **My Computer** has C: and D: drives saved in the browser (IndexedDB) on the visitor's device: folders, notes, uploads, downloads and pictures.
 - **Control Panel** has Display (wallpapers, your own picture, colour scheme), Screen saver, Sounds and About.
-- The look is Windows XP (Luna blue frames, taskbar, green Start) with Frutiger Aero light, hills and bubbles.
+- The look is flat Windows XP (Luna blue frames, taskbar, green Start) over a hills wallpaper, without Aero shine.
 - After 90 quiet seconds a bubble screen saver starts and pauses the front game. Any key or pointer move ends it.
 
 ## Code
 
 - `js/kit.js`: the shared ready, playing, paused and over cycle, text and particles.
-- `js/art.js`: glossy SVG art (cart, wet floor sign, wheelchair, linen bin, coffee, pager).
-- `js/sprites.js`: the pixel art, still used by Germ Defense and others.
+- `js/sprites.js`: all pixel art.
+- `js/art.js`: unused glossy art, not loaded.
 - `js/screensaver.js`: the bubbles.
 - `js/app.js`: the desktop, windows, taskbar and saved scores.
 - `js/drive.js`, `js/settings.js`, `js/sound.js`: storage, display and sound settings.

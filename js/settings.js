@@ -5,7 +5,7 @@
   const A = root.Arcade = root.Arcade || { games: {} };
   const KEY = 'night_shift_arcade_settings_2';
 
-  const WALLPAPERS = { hills: 'Aero hills', night: 'Night sky', ward: 'Ward tiles', sunset: 'Sunrise', plain: 'Plain colour', custom: 'My picture' };
+  const WALLPAPERS = { hills: 'Green hills', night: 'Night sky', ward: 'Ward tiles', sunset: 'Sunrise', plain: 'Plain colour', custom: 'My picture' };
   const FITS = { cover: 'Fill', contain: 'Fit', stretch: 'Stretch', center: 'Center', tile: 'Tile' };
   const DEFAULTS = { theme: 'light', wallpaper: 'hills', colour: '#3a6ea5', picture: null, fit: 'cover', crt: false, crtStrength: 50, saver: 90 };
 

@@ -126,7 +126,7 @@
         'CRT effect: crt-lottes by Timothy Lottes, public domain',
         'Pixel art and game icons drawn for this arcade',
         'Sounds made in your browser with the Web Audio API',
-        'Wallpapers and game art drawn for this arcade in CSS and SVG'
+        'Wallpapers drawn for this arcade in CSS and SVG'
       ])),
       group('Your data',
         el('p', { textContent: 'Scores, settings and the C: and D: drives stay in this browser. Nothing is sent anywhere.' }),

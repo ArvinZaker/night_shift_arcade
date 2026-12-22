@@ -111,71 +111,41 @@
     A.moveParticles(s.bits, dt);
   }
 
-  const box = (ctx, x, y, w, h, r, fill, stroke) => {
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (!stroke) return;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  };
-  const shade = (ctx, y0, y1, ...stops) => {
-    const g = ctx.createLinearGradient(0, y0, 0, y1);
-    stops.forEach((color, i) => g.addColorStop(i / (stops.length - 1), color));
-    return g;
-  };
-  // A glossy pill: colour underneath, a bright upper half on top.
-  const gel = (ctx, x, y, w, h, r, top, bottom, edge) => {
-    box(ctx, x, y, w, h, r, shade(ctx, y, y + h, top, bottom), edge);
-    box(ctx, x + 4, y + 2, w - 8, h * 0.4, r * 0.7, 'rgba(255,255,255,0.4)');
-  };
-
   function draw(ctx, s) {
-    ctx.fillStyle = shade(ctx, 0, A.H, '#0b57b8', '#35b6e8', '#8fe8d8');
+    ctx.fillStyle = '#0b1128';
     ctx.fillRect(0, 0, A.W, A.H);
-    // Slow bubbles behind the glass
-    for (let i = 0; i < 14; i++) {
-      const x = (i * 137) % A.W;
-      const y = A.H + 30 - ((s.time * (12 + (i % 5) * 4) + i * 71) % (A.H + 60));
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
-      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(x, y, 5 + (i % 4) * 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    const top = zone(s);
     WARDS.forEach((ward, i) => {
       const x = i * COL;
-      box(ctx, x + 4, 34, COL - 8, A.H - 40, 12, i === s.lane ? 'rgba(255,255,255,0.26)' : 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.45)');
-      box(ctx, x + 8, top, COL - 16, DESK - top, 10, 'rgba(255,255,255,0.3)', '#ffffff');
-      gel(ctx, x + 10, 5, COL - 20, 26, 13, ward.color, ward.color, '#ffffff');
-      A.text(ctx, `${i + 1} ${ward.name}`, x + COL / 2, 19, 15, '#0b1c3d');
+      ctx.fillStyle = i === s.lane ? '#162146' : '#0f1734';
+      ctx.fillRect(x + 2, 2, COL - 4, A.H - 4);
+      ctx.fillStyle = 'rgba(127, 227, 255, 0.09)';
+      ctx.fillRect(x + 2, zone(s), COL - 4, DESK - zone(s));
+      A.text(ctx, `${i + 1} ${ward.name}`, x + COL / 2, 18, 16, ward.color);
     });
+    ctx.fillStyle = '#7fe3ff';
+    ctx.fillRect(0, zone(s), A.W, 2);
+    ctx.fillStyle = '#ff8ac4';
+    ctx.fillRect(0, DESK, A.W, 3);
 
     for (const p of s.pages) {
       const x = p.lane * COL + COL / 2;
-      const ready = p.y >= top;
-      if (ready) box(ctx, x - 58, p.y - 22, 116, 44, 16, 'rgba(255,255,255,0.55)');
-      const colors = p.coffee ? ['#b9824a', '#5a3214'] : p.stat ? ['#ff6f7d', '#a50f2d'] : ['#56688f', '#19233f'];
-      gel(ctx, x - 54, p.y - 18, 108, 36, 12, ...colors, ready ? '#ffffff' : 'rgba(255,255,255,0.5)');
-      A.sprite(ctx, p.coffee ? 'coffee' : 'pager', x - 37, p.y, 30);
-      A.text(ctx, p.label, x + 14, p.y + 1, 11);
+      const ready = p.y >= zone(s);
+      ctx.fillStyle = p.coffee ? '#5a3c18' : p.stat ? '#6b1735' : '#24335c';
+      ctx.fillRect(x - 54, p.y - 16, 108, 32);
+      ctx.strokeStyle = ready ? '#ffffff' : WARDS[p.lane].color;
+      ctx.lineWidth = ready ? 3 : 1.5;
+      ctx.strokeRect(x - 54, p.y - 16, 108, 32);
+      A.sprite(ctx, p.coffee ? 'coffee' : 'pager', x - 38, p.y, 24);
+      A.text(ctx, p.label, x + 13, p.y, 12);
     }
 
     const rx = s.lane * COL + COL / 2;
-    const jammed = s.jam > 0;
-    gel(ctx, rx - 48, DESK + 12, 96, 34, 17, jammed ? '#c3cbda' : '#8df08a', jammed ? '#77829a' : '#1f8f3a', '#ffffff');
-    A.text(ctx, jammed ? 'BUSY' : 'ANSWER', rx, DESK + 30, 14, '#08210f');
+    ctx.fillStyle = s.jam > 0 ? '#7a869f' : '#7fe3ff';
+    ctx.fillRect(rx - 48, DESK + 14, 96, 32);
+    A.text(ctx, s.jam > 0 ? 'BUSY' : 'ANSWER', rx, DESK + 30, 14, '#0b1128');
 
     A.drawParticles(ctx, s.bits);
-    ctx.shadowColor = 'rgba(0,0,0,0.7)';
-    ctx.shadowBlur = 5;
-    for (const n of s.notes) A.text(ctx, n.text, n.x, n.y, 15, n.color);
-    ctx.shadowBlur = 0;
+    for (const n of s.notes) A.text(ctx, n.text, n.x, n.y, 14, n.color);
   }
 
   A.games.pagers = {
