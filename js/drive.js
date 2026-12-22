@@ -8,11 +8,11 @@
   const BIN = 'bin';
   // Left in the Recycle Bin the first time, as real files.
   const DISCARDED = [
-    ['sleep_schedule.xls', 'Column A: bedtime. Column B: what really happened. Column B is much longer.'],
-    ['meal_prep_plan.doc', 'Monday: quinoa bowl. Tuesday: quinoa bowl. Wednesday to Sunday: crackers from the ward kitchen.'],
+    ['sleep_schedule.txt', 'Column A: bedtime. Column B: what really happened. Column B is much longer.'],
+    ['meal_prep_plan.txt', 'Monday: quinoa bowl. Tuesday: quinoa bowl. Wednesday to Sunday: crackers from the ward kitchen.'],
     ['inbox_zero.txt', 'Day 1: 4 unread. Day 2: 212 unread. This file was not opened again.'],
-    ['gym_membership.pdf', 'Visits this year: 1. It was to use the shower.'],
-    ['one_quiet_night.tmp', 'Do not say the word. You know the word.'],
+    ['gym_membership.txt', 'Visits this year: 1. It was to use the shower.'],
+    ['one_quiet_night.txt', 'Do not say the word. You know the word.'],
     ['note_to_self.txt', 'You are doing better than you think. Eat something.']
   ];
   const MAX_FILE = 25 * 1024 * 1024;
@@ -164,8 +164,18 @@
       for (const [name, data] of DISCARDED) await add({ parent: BIN, name, mime: 'text/plain', data });
     }
 
+    // Earlier visitors got some of these under other endings: they are plain text.
+    async function fixEndings() {
+      for (const node of await backend.all()) {
+        const old = node.name.match(/^(.*)\.(xls|doc|pdf|tmp)$/);
+        if (old && DISCARDED.some(([name, data]) => name === old[1] + '.txt' && data === node.data)) {
+          await rename(node.id, old[1] + '.txt');
+        }
+      }
+    }
+
     let ready = null;
-    const start = () => ready || (ready = seed().then(fillBin));
+    const start = () => ready || (ready = seed().then(fillBin).then(fixEndings));
 
     return { start, list, get, add, write, rename, remove, recycle, restore, empty, path, used };
   }

@@ -758,3 +758,26 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 
 /* A long press selects a file on a touch screen, so the browser's own menu stays away */
 .files .file { -webkit-touch-callout: none; user-select: none; }
+
+/* 80s wordmark: slanted chrome letters with a neon edge */
+@font-face { font-family: "Arcade80"; font-style: italic; font-weight: 900; font-display: swap; src: url("../assets/fonts/Montserrat-Italic.ttf") format("truetype"); }
+.wallmark b, .start-head span {
+  display: block;
+  font: italic 900 30px/1 "Arcade80", sans-serif;
+  text-transform: uppercase;
+  text-align: right;
+  letter-spacing: 0.5px;
+  padding: 0 6px 2px 0;
+  background: linear-gradient(180deg, #ffffff 0 30%, #8ff3ff 48%, #4a1d8f 52%, #ff4fc3 70%, #ffd1f0);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(2px 2px 0 #2a0a4a) drop-shadow(0 0 6px rgba(255, 79, 195, 0.8));
+}
+.wallmark b { background-size: 100% 1em; white-space: nowrap; }
+.wallmark small { font: italic 700 12px/1.6 sans-serif; padding-right: 6px; color: #ffffff; text-transform: none; text-shadow: 1px 1px 3px #000000; }
+.start-head span { font-size: 17px; }
+@media (max-width: 699px), (max-height: 520px) {
+  .wallmark b { font-size: 22px; }
+}
