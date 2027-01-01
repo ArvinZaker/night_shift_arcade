@@ -512,25 +512,59 @@ const checks = {
     const s = parking.create();
     const wrong = s.stalls.find(p => !p.car && !parking.legal(s, p));
     for (let i = 0; i < 3; i++) {
+      Object.assign(s.car, { x: wrong.x, y: parking.ROWS[wrong.row], dir: [0, 0] });
       parking.tap(s, wrong.x, wrong.y);
-      for (let f = 0; f < 600; f++) parking.update(s, DT);
     }
     assert.strictEqual(s.tickets, 3);
     assert.ok(parking.isOver(s));
   },
 
-  'parking: taking open stalls and shadowing day staff gets through five nights'() {
+  'parking: fast crashes at a wall and a corner, normal speed does not'() {
+    for (const [keys, crashes] of [[['x', 'ArrowRight'], 1], [['x', 'ArrowRight', 'ArrowUp'], 1], [['ArrowRight'], 0], [['ArrowRight', 'ArrowUp'], 0]]) {
+      const s = parking.create();
+      s.rivals = [];
+      keys.forEach(k => parking.key(s, k));
+      for (let f = 0; f < 300; f++) parking.update(s, DT);
+      assert.strictEqual(s.crashes, crashes, keys.join(' '));
+    }
+  },
+
+  'parking: other cars take open stalls'() {
+    let taken = 0;
     for (let n = 0; n < 20; n++) {
       const s = parking.create();
-      run(parking, s, 400, (state, f) => {
-        if (f % 20 || state.done > 0 || state.path.length) return;
-        const open = state.stalls.find(p => !p.car && parking.legal(state, p));
-        const goal = open || (state.walker && state.walker.stall);
-        if (goal) parking.tap(state, goal.x, goal.y);
-      });
-      assert.ok(s.made >= 5, `only ${s.made} nights, late ${s.late}, tickets ${s.tickets}`);
-      assert.strictEqual(s.tickets, 0);
+      s.nextWalker = 999;
+      const open = s.stalls.filter(p => !p.car && parking.legal(s, p));
+      for (let f = 0; f < 60 * 40; f++) parking.update(s, DT);
+      taken += open.filter(p => p.car).length;
     }
+    assert.ok(taken > 20, `rivals took ${taken} of 80`);
+  },
+
+  'parking: a driver who heads for open stalls gets through nights'() {
+    let made = 0;
+    let crashes = 0;
+    for (let n = 0; n < 40; n++) {
+      const s = parking.create();
+      run(parking, s, 600, (state, f) => {
+        if (f % 6 || state.done > 0 || state.stun > 0) return;
+        const c = state.car;
+        const free = state.stalls.filter(p => !p.car && parking.legal(state, p))
+          .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+        const goal = free || (state.walker && state.walker.stall);
+        if (!goal) return;
+        const row = parking.ROWS[goal.row];
+        if (c.y !== row) parking.key(state, row < c.y ? 'ArrowUp' : 'ArrowDown');
+        else if (Math.abs(c.x - goal.x) > 12) parking.key(state, goal.x < c.x ? 'ArrowLeft' : 'ArrowRight');
+        else if (c.dir[0] || c.dir[1]) parking.key(state, ' ');
+        else if (!goal.car) parking.tap(state, goal.x, goal.y);
+      });
+      made += s.made;
+      crashes += s.crashes;
+    }
+    console.log(`      parking robot: ${(made / 40).toFixed(1)} nights a game`);
+    assert.ok(made / 40 >= 2, `only ${made / 40} nights`);
+    assert.strictEqual(crashes, 0);
   },
 
   'sweeper: first click is safe and a full clear wins'() {

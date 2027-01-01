@@ -562,6 +562,8 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 :is(.window-reader, .window-simulator) .controls .btn { flex: 1; justify-content: center; gap: 6px; min-height: 52px; font-weight: 700; }
 .window-reader .controls .btn { flex-direction: column; gap: 0; font-size: 20px; touch-action: none; user-select: none; }
 .groups:empty { display: none; }
+.window-parking .controls { flex-wrap: wrap; }
+.window-parking .controls .btn { flex: 1 1 44px; justify-content: center; min-height: 48px; font-weight: 700; user-select: none; }
 .groups .btn { flex: 1; justify-content: center; font-weight: 700; }
 .dial { flex-wrap: nowrap; gap: 10px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
 .dial[hidden] { display: none; }

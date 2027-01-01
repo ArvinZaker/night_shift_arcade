@@ -50,8 +50,8 @@
       keys: [[['1', '…', '7'], 'Pick a tool'], [['Space'], 'Send the wave'], [['U'], 'Upgrade'], [['M'], 'Move'], [['F'], 'Faster'], [['Esc'], 'Let go']]
     },
     parking: {
-      play: ['Your night shift starts at 19:00 and the parkade is dark.', 'The green sign says which stalls are allowed tonight. It changes every night.', 'Tap a stall to pull in. Three tickets and you are towed.', 'Follow someone from the day shift to their car and wait beside it.'],
-      keys: [[['Tap'], 'Drive there or pull in'], [['\u2190', '\u2192'], 'Drive along the aisle'], [['\u2191', '\u2193'], 'Change aisle'], [['Space'], 'Stop or park']]
+      play: ['Park before 19:00 in a stall the green sign allows. The rule changes every night.', 'The car keeps rolling. Ask for a turn early and it is taken at the next junction.', 'Fast covers ground but crashes on a turn, a wall or another car, and your headlights reach less.', 'Other cars want the same stalls. Wait beside one first and it is yours.', 'Follow day staff to their cars. Three crashes or three tickets end the game.'],
+      keys: [[['\u2190', '\u2191', '\u2192', '\u2193'], 'Steer'], [['X'], 'Faster'], [['Z'], 'Slower'], [['Space'], 'Brake, then park'], [['Tap'], 'Steer toward the tap, or park in the stall beside you']]
     },
     minesweeper: {
       play: ['Open every square without a germ.', 'A number counts the germs touching that square.'],
