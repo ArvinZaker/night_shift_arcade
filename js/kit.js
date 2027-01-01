@@ -95,6 +95,7 @@
       pause() {
         if (phase !== 'playing') return;
         phase = 'paused';
+        if (game.lift) game.lift(state, 'Shift');
         onScore(game.score(state));
       },
       resume() {
@@ -102,6 +103,10 @@
       },
       key(name) {
         if (!wake() && game.key) game.key(state, name);
+      },
+      // A held key or button was let go.
+      lift(name) {
+        if (game.lift) game.lift(state, name);
       },
       tap(x, y) {
         if (!wake() && game.tap) game.tap(state, x, y);

@@ -513,14 +513,14 @@ const checks = {
     const wrong = s.stalls.find(p => !p.car && !parking.legal(s, p));
     for (let i = 0; i < 3; i++) {
       Object.assign(s.car, { x: wrong.x, y: parking.ROWS[wrong.row], dir: [0, 0] });
-      parking.tap(s, wrong.x, wrong.y);
+      parking.key(s, wrong.side < 0 ? 'ArrowUp' : 'ArrowDown');
     }
     assert.strictEqual(s.tickets, 3);
     assert.ok(parking.isOver(s));
   },
 
   'parking: fast crashes at a wall and a corner, normal speed does not'() {
-    for (const [keys, crashes] of [[['x', 'ArrowRight'], 1], [['x', 'ArrowRight', 'ArrowUp'], 1], [['ArrowRight'], 0], [['ArrowRight', 'ArrowUp'], 0]]) {
+    for (const [keys, crashes] of [[['Shift', 'ArrowRight'], 1], [['Shift', 'ArrowRight', 'ArrowUp'], 1], [['ArrowRight'], 0], [['ArrowRight', 'ArrowUp'], 0]]) {
       const s = parking.create();
       s.rivals = [];
       keys.forEach(k => parking.key(s, k));
@@ -554,10 +554,14 @@ const checks = {
         const goal = free || (state.walker && state.walker.stall);
         if (!goal) return;
         const row = parking.ROWS[goal.row];
-        if (c.y !== row) parking.key(state, row < c.y ? 'ArrowUp' : 'ArrowDown');
-        else if (Math.abs(c.x - goal.x) > 12) parking.key(state, goal.x < c.x ? 'ArrowLeft' : 'ArrowRight');
-        else if (c.dir[0] || c.dir[1]) parking.key(state, ' ');
-        else if (!goal.car) parking.tap(state, goal.x, goal.y);
+        const moving = c.dir[0] || c.dir[1];
+        if (c.y !== row) {
+          // Stopped beside a stall, up or down would park, so roll on first.
+          if (!moving && !parking.SIDES.includes(c.x)) parking.key(state, 'ArrowLeft');
+          else parking.key(state, row < c.y ? 'ArrowUp' : 'ArrowDown');
+        } else if (Math.abs(c.x - goal.x) > 12) parking.key(state, goal.x < c.x ? 'ArrowLeft' : 'ArrowRight');
+        else if (moving) parking.key(state, ' ');
+        else if (!goal.car) parking.key(state, goal.side < 0 ? 'ArrowUp' : 'ArrowDown');
       });
       made += s.made;
       crashes += s.crashes;

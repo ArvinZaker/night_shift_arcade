@@ -562,8 +562,10 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 :is(.window-reader, .window-simulator) .controls .btn { flex: 1; justify-content: center; gap: 6px; min-height: 52px; font-weight: 700; }
 .window-reader .controls .btn { flex-direction: column; gap: 0; font-size: 20px; touch-action: none; user-select: none; }
 .groups:empty { display: none; }
-.window-parking .controls { flex-wrap: wrap; }
-.window-parking .controls .btn { flex: 1 1 44px; justify-content: center; min-height: 48px; font-weight: 700; user-select: none; }
+.window-parking .controls { display: grid; grid-template: ". up . ." 56px "left brake right gas" 56px ". down . gas" 56px / 64px 64px 64px 96px; justify-content: center; gap: 6px; }
+.window-parking .controls .btn { justify-content: center; font-size: 18px; font-weight: 700; touch-action: none; user-select: none; }
+.window-parking .controls [style*="gas"] { margin-left: 16px; color: #fff; background: #b3261e; border-color: #7d150f; }
+.window-parking canvas { touch-action: none; }
 .groups .btn { flex: 1; justify-content: center; font-weight: 700; }
 .dial { flex-wrap: nowrap; gap: 10px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
 .dial[hidden] { display: none; }

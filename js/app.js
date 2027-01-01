@@ -243,6 +243,14 @@
       price.append(A.icon('coin', 13), String(spec.price));
       button.append(price);
     }
+    if (spec.area) button.style.gridArea = spec.area;
+    // A pedal works for as long as it is held down.
+    if (spec.hold) {
+      button.addEventListener('pointerdown', () => view.play.button(spec.id));
+      for (const end of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(end, () => view.play.lift(spec.id));
+      button.addEventListener('contextmenu', e => e.preventDefault());
+      return button;
+    }
     button.addEventListener('click', e => {
       // Timed buttons already fired on the way down. Keyboard clicks have no detail.
       if (!spec.instant || !e.detail) view.play.button(spec.id);
@@ -568,6 +576,13 @@
     if (used) e.preventDefault();
     // Holding a key down counts once.
     if (!e.repeat) active.play.key(key);
+  });
+
+  window.addEventListener('keyup', e => {
+    if (active && active.canvas) active.play.lift(e.key);
+  });
+  window.addEventListener('blur', () => {
+    if (active && active.canvas) active.play.lift('Shift');
   });
 
   document.addEventListener('visibilitychange', () => {
