@@ -5,14 +5,14 @@
 
   const A = window.Arcade;
   const SCORES = 'night_shift_arcade_v2';
-  const GAMES = ['pagers', 'ecg', 'simulator', 'dash', 'defense', 'minesweeper', 'consult'];
+  const GAMES = ['pagers', 'ecg', 'simulator', 'dash', 'defense', 'minesweeper', 'consult', 'parking'];
   const ORDER = ['computer', 'notepad', 'browser', ...GAMES, 'control', 'bin'];
   const FOLDERS = ['My Documents', 'My Pictures', 'Call Room'];
   const WIFI = 'eduroam';
   const find = id => A.games[id] || A.apps[id];
   // Phones and short screens: windows fill the screen and cannot be moved.
   const compact = () => Boolean(window.matchMedia && window.matchMedia('(max-width: 699px), (max-height: 520px)').matches);
-  const BEST_LABEL = { pagers: 'Best', ecg: 'Best', reader: 'Best', dash: 'Best', defense: 'Best wave', minesweeper: 'Wins' };
+  const BEST_LABEL = { pagers: 'Best', ecg: 'Best', reader: 'Best', dash: 'Best', defense: 'Best wave', minesweeper: 'Wins', parking: 'Most shifts' };
 
   const $ = selector => document.querySelector(selector);
   const desktop = $('#desktop');

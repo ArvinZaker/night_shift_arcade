@@ -7,10 +7,10 @@ require('../js/sprites.js');
 require('../js/drive.js');
 require('../js/crt.js');
 require('../js/glass.js');
-['pagers', 'ecg', 'reader', 'dash', 'defense', 'minesweeper'].forEach(name => require(`../js/games/${name}.js`));
+['pagers', 'ecg', 'reader', 'dash', 'defense', 'minesweeper', 'parking'].forEach(name => require(`../js/games/${name}.js`));
 
 const A = globalThis.Arcade;
-const { pagers, ecg, reader, simulator, dash, defense, minesweeper } = A.games;
+const { pagers, ecg, reader, simulator, dash, defense, minesweeper, parking } = A.games;
 const DT = 1 / 60;
 const MIX = ['spray', 'soap', 'bleach', 'uv', 'spray', 'steam'];
 const DRUG_MIX = ['antibiotic', 'soap', 'bleach', 'uv', 'antiviral', 'steam'];
@@ -502,6 +502,35 @@ const checks = {
     defense.tap(s, ...first);
     assert.deepStrictEqual([tool.x, tool.y, s.coins], [...first, coins]);
     assert.strictEqual(s.moving, null);
+  },
+
+  'parking: sitting still is late, and three wrong stalls tow you'() {
+    const idle = parking.create();
+    run(parking, idle, 120, () => {});
+    assert.ok(idle.late && idle.made === 0);
+
+    const s = parking.create();
+    const wrong = s.stalls.find(p => !p.car && !parking.legal(s, p));
+    for (let i = 0; i < 3; i++) {
+      parking.tap(s, wrong.x, wrong.y);
+      for (let f = 0; f < 600; f++) parking.update(s, DT);
+    }
+    assert.strictEqual(s.tickets, 3);
+    assert.ok(parking.isOver(s));
+  },
+
+  'parking: taking open stalls and shadowing day staff gets through five nights'() {
+    for (let n = 0; n < 20; n++) {
+      const s = parking.create();
+      run(parking, s, 400, (state, f) => {
+        if (f % 20 || state.done > 0 || state.path.length) return;
+        const open = state.stalls.find(p => !p.car && parking.legal(state, p));
+        const goal = open || (state.walker && state.walker.stall);
+        if (goal) parking.tap(state, goal.x, goal.y);
+      });
+      assert.ok(s.made >= 5, `only ${s.made} nights, late ${s.late}, tickets ${s.tickets}`);
+      assert.strictEqual(s.tickets, 0);
+    }
   },
 
   'sweeper: first click is safe and a full clear wins'() {

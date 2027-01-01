@@ -15,6 +15,7 @@ Live: https://arvinzaker.github.io/night_shift_arcade/
 | Night Hallway Dash | `js/games/dash.js` | Slip between carts and wet floor signs. |
 | Germ Defense | `js/games/defense.js` | Keep germs out of the ward for 20 waves. Bacteria, spores, viruses, prions and superbugs each resist different tools, and each kind of germ grows resistant to drugs the more it is hit. |
 | Biohazard Sweeper | `js/games/minesweeper.js` | Open every square without a germ. |
+| Find Hospital Parking | `js/games/parking.js` | Park in a stall tonight's sign allows before 19:00, in a dark parkade with tiny hidden cars, leaving day staff and a rival driver. |
 
 No patients are shown or harmed in any game.
 

@@ -49,6 +49,10 @@
       pieces: defensePieces,
       keys: [[['1', '…', '7'], 'Pick a tool'], [['Space'], 'Send the wave'], [['U'], 'Upgrade'], [['M'], 'Move'], [['F'], 'Faster'], [['Esc'], 'Let go']]
     },
+    parking: {
+      play: ['Your night shift starts at 19:00 and the parkade is dark.', 'The green sign says which stalls are allowed tonight. It changes every night.', 'Tap a stall to pull in. Three tickets and you are towed.', 'Follow someone from the day shift to their car and wait beside it.'],
+      keys: [[['Tap'], 'Drive there or pull in'], [['\u2190', '\u2192'], 'Drive along the aisle'], [['\u2191', '\u2193'], 'Change aisle'], [['Space'], 'Stop or park']]
+    },
     minesweeper: {
       play: ['Open every square without a germ.', 'A number counts the germs touching that square.'],
       pieces: [['flag', 'Flag', 'Marks a square you think holds a germ.']],
