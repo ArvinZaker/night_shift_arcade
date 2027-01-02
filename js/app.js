@@ -243,7 +243,10 @@
       price.append(A.icon('coin', 13), String(spec.price));
       button.append(price);
     }
-    if (spec.area) button.style.gridArea = spec.area;
+    if (spec.area) {
+      button.style.gridArea = spec.area;
+      button.dataset.area = spec.area;
+    }
     // A pedal works for as long as it is held down.
     if (spec.hold) {
       button.addEventListener('pointerdown', () => view.play.button(spec.id));
@@ -582,7 +585,7 @@
     if (active && active.canvas) active.play.lift(e.key);
   });
   window.addEventListener('blur', () => {
-    if (active && active.canvas) active.play.lift('Shift');
+    if (active && active.canvas) active.play.lift('all');
   });
 
   document.addEventListener('visibilitychange', () => {

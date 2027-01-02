@@ -1,6 +1,6 @@
-// Find Hospital Parking: a parkade in fog at 18:45 and a shift at 19:00. Drive
-// the aisles maze style, mind your speed, and beat the other cars to a stall the
-// sign allows.
+// Find Hospital Parking: a parkade in fog at 18:45 and a shift at 19:00. Hold
+// an arrow to drive, bump into whatever is solid, and drive into an empty stall
+// the sign allows before the other cars do.
 (function (root) {
   'use strict';
 
@@ -10,12 +10,13 @@
   const SIDES = [36, 240, 444];
   const COLS = [75, 108, 141, 174, 207, 273, 306, 339, 372, 405];
   const STALL_W = 33;
-  // Normal speed and floored. Floored crashes on a turn, a wall or another car
-  // and the headlights reach less far.
-  const SPEED = 110;
-  const FAST = 220;
-  const SIGHT = 175;
+  // Slow enough to react to; GAS doubles it and turns a bump into a crash.
+  const SPEED = 62;
+  const FAST = 125;
+  const SIGHT = 160;
   const SIGHT_FAST = 110;
+  // Half the width of a car, for collisions.
+  const HALF = 10;
   // Phones get a pad under the screen; a keyboard needs none.
   const TOUCH = Boolean(root.matchMedia && root.matchMedia('(pointer: coarse)').matches);
   const TYPES = {
@@ -39,7 +40,7 @@
 
   const pick = list => list[Math.floor(Math.random() * list.length)];
   const rule = s => RULES[(s.night - 1) % RULES.length];
-  const limit = s => Math.max(45, 72 - 4 * (s.night - 1));
+  const limit = s => Math.max(60, 95 - 5 * (s.night - 1));
   const minute = s => 45 + Math.min(15, Math.floor((s.time / limit(s)) * 15));
   const clock = s => (minute(s) >= 60 ? '19:00' : `18:${minute(s)}`);
   const legal = (s, stall) => rule(s).ok(stall.type, minute(s));
@@ -69,8 +70,8 @@
     });
     Object.assign(s, {
       time: 0,
-      car: { x: SIDES[0], y: ROWS[2], dir: [0, 0], face: [1, 0], want: null },
-      gas: false, swipe: null, stun: 0, walker: null, nextWalker: 3, done: 0, note: null,
+      car: { x: SIDES[0], y: ROWS[2], face: [1, 0] },
+      held: [], gas: false, stun: 0, touching: false, moving: false, inside: 0, ticketed: null, walker: null, nextWalker: 3, done: 0, note: null,
       rivals: Array.from({ length: Math.min(4, s.night + 1) }, (_, i) => rival(s, i))
     });
     const pool = [...s.stalls];
@@ -116,78 +117,117 @@
     c.y = ROWS.find(v => Math.abs(v - c.y) < 0.01) ?? c.y;
   }
 
-  // Maze driving: the car keeps going, and a turn asked for early is taken at
-  // the next junction. `turned` and `blocked` report what happened.
-  function roll(c, distance, turned, blocked) {
-    let left = distance;
-    for (let n = 0; n < 8 && left > 0; n++) {
-      const w = c.want;
-      if (w && open(c, w)) {
-        const corner = w[0] !== c.dir[0] && w[1] !== c.dir[1] && (c.dir[0] || c.dir[1]);
-        c.dir = w;
-        c.face = w;
-        c.want = null;
-        if (corner && turned()) return;
-      }
-      if (!c.dir[0] && !c.dir[1]) return;
-      if (!open(c, c.dir)) {
-        blocked();
-        return;
-      }
-      const step = Math.min(left, ahead(c));
-      advance(c, step);
-      left -= step;
-    }
+  const ACTIVE = r => r.wait <= 0;
+
+  // Aisles and empty stalls are open floor. Everything else is solid.
+  function floorAt(s, x, y) {
+    return ROWS.some(row => y >= row - 18 && y <= row + 18 && x >= 19 && x <= 461)
+      || SIDES.some(side => x >= side - 17 && x <= side + 17 && y >= ROWS[0] - 18 && y <= ROWS[2] + 18)
+      || s.stalls.some(p => !p.car && Math.abs(x - p.x) <= STALL_W / 2 && Math.abs(y - p.y) <= 16);
   }
 
+  const fits = (s, x, y) => [-HALF, 0, HALF].every(dx => [-HALF, 0, HALF].every(dy => floorAt(s, x + dx, y + dy)));
+  // Another car in the way: overlapping it and getting closer.
+  const blocker = (s, x, y) => s.rivals.find(r => ACTIVE(r) && Math.abs(x - r.x) < 19 && Math.abs(y - r.y) < 19
+    && Math.hypot(x - r.x, y - r.y) < Math.hypot(s.car.x - r.x, s.car.y - r.y));
+  const free = (s, x, y) => fits(s, x, y) && !blocker(s, x, y);
+
   function crash(s, why) {
-    const c = s.car;
     s.crashes += 1;
-    s.stun = 2.2;
+    s.stun = 1.5;
     s.gas = false;
-    c.dir = [0, 0];
-    c.want = null;
     say(s, `CRASH. ${why}`, '#ff8a80');
-    A.burst(s.bits, c.x, c.y, '#ff9a3c', 24, 130);
+    A.burst(s.bits, s.car.x, s.car.y, '#ff9a3c', 24, 130);
     A.sfx('lose');
   }
 
-  function park(s, stall) {
-    if (stall.car) {
-      say(s, stall.tiny ? 'A tiny car was hiding in there' : 'That stall is taken', '#ffb3a8');
-      A.sfx('error');
-    } else if (!legal(s, stall)) {
-      s.tickets += 1;
-      say(s, stall.type === 'access' ? 'TICKET. That stall is accessible parking' : `TICKET. Not allowed at ${clock(s)}`, '#ff8a80');
-      A.sfx('lose');
-    } else {
-      s.made += 1;
-      s.done = 2.2;
-      stall.car = '#ffd447';
-      s.car.parked = stall;
-      A.burst(s.bits, stall.x, stall.y, '#ffd447', 18);
-      A.sfx('win');
+  // Runs into something: a knock at normal speed, a crash with the gas down.
+  function bump(s, [dx, dy]) {
+    if (s.touching) return;
+    s.touching = true;
+    const c = s.car;
+    const nose = [c.x + dx * (HALF + 3), c.y + dy * (HALF + 3)];
+    const other = blocker(s, c.x + dx * 2, c.y + dy * 2);
+    const hidden = s.stalls.find(p => p.car && p.tiny && Math.abs(nose[0] - p.x) <= STALL_W / 2 && Math.abs(nose[1] - p.y) <= 16);
+    if (hidden) {
+      hidden.memory = hidden.car;
+      say(s, 'A tiny car was hiding in there', '#ffb3a8');
     }
+    A.burst(s.bits, ...nose, '#ffe08a', 7, 55);
+    if (s.gas) crash(s, other ? 'You hit another car' : 'You hit something');
+    else A.sfx('error');
   }
 
-  const beside = (c, stall) => c.y === ROWS[stall.row] && Math.abs(c.x - stall.x) <= STALL_W / 2;
-  const waiting = (s, stall) => Math.hypot(s.car.x - stall.x, s.car.y - ROWS[stall.row]) <= 45;
-
+  // Moves a pixel at a time. A corner only just missed is slid around.
   function drive(s, dt) {
+    s.moving = false;
     if (s.stun > 0) {
       s.stun -= dt;
       return;
     }
+    const dir = DIRS[s.held[s.held.length - 1]];
+    if (!dir) return;
     const c = s.car;
-    roll(c, (s.gas ? FAST : SPEED) * dt, () => {
-      if (!s.gas) return false;
-      crash(s, 'Too fast for that corner');
-      return true;
-    }, () => {
-      if (s.gas) crash(s, 'You hit the wall');
-      c.dir = [0, 0];
-    });
+    const [dx, dy] = dir;
+    c.face = dir;
+    let left = (s.gas ? FAST : SPEED) * dt;
+    while (left > 0) {
+      const step = Math.min(1, left);
+      left -= step;
+      if (free(s, c.x + dx * step, c.y + dy * step)) {
+        c.x += dx * step;
+        c.y += dy * step;
+        s.moving = true;
+        s.touching = false;
+        continue;
+      }
+      let slid = false;
+      for (let off = 1; off <= 15 && !slid; off++) {
+        for (const way of [1, -1]) {
+          const side = [Math.abs(dy) * way, Math.abs(dx) * way];
+          if (!free(s, c.x + dx + side[0] * off, c.y + dy + side[1] * off) || !free(s, c.x + side[0] * step, c.y + side[1] * step)) continue;
+          c.x += side[0] * step;
+          c.y += side[1] * step;
+          s.moving = true;
+          slid = true;
+          break;
+        }
+      }
+      if (!slid) {
+        bump(s, dir);
+        return;
+      }
+    }
   }
+
+  // The car is parked once it has sat well inside a stall for a moment.
+  function settle(s, dt) {
+    const stall = s.stalls.find(p => !p.car && Math.abs(s.car.x - p.x) <= 7 && Math.abs(s.car.y - p.y) <= 7);
+    if (!stall) {
+      s.inside = 0;
+      s.ticketed = null;
+      return;
+    }
+    s.inside += dt;
+    if (s.inside < 0.5 || s.ticketed === stall) return;
+    if (legal(s, stall)) {
+      s.made += 1;
+      s.done = 2.2;
+      s.held = [];
+      stall.car = '#ffd028';
+      stall.memory = stall.car;
+      s.car.parked = stall;
+      A.burst(s.bits, stall.x, stall.y, '#ffd447', 18);
+      A.sfx('win');
+    } else {
+      s.tickets += 1;
+      s.ticketed = stall;
+      say(s, stall.type === 'access' ? 'TICKET. That stall is accessible parking' : `TICKET. Not allowed at ${clock(s)}`, '#ff8a80');
+      A.sfx('lose');
+    }
+  }
+
+  const waiting = (s, stall) => Math.hypot(s.car.x - stall.x, s.car.y - ROWS[stall.row]) <= 45;
 
   // Someone from the day shift comes in at the door and walks to their car.
   function walk(s, dt) {
@@ -201,7 +241,7 @@
       return;
     }
     if (w.x < w.stall.x) {
-      w.x = Math.min(w.stall.x, w.x + 55 * dt);
+      w.x = Math.min(w.stall.x, w.x + 40 * dt);
     } else if (w.wait > 0) {
       w.wait -= dt;
     } else {
@@ -225,7 +265,7 @@
   }
 
   function others(s, dt) {
-    const speed = Math.min(85, 50 + 7 * s.night);
+    const speed = Math.min(48, 30 + 5 * s.night);
     s.rivals.forEach((r, i) => {
       if (r.wait > 0) {
         r.wait -= dt;
@@ -245,6 +285,14 @@
         }
         return;
       }
+      const near = o => {
+        const along = (o.x - r.x) * r.dir[0] + (o.y - r.y) * r.dir[1];
+        return along > 0 && along < 26 && Math.abs((o.x - r.x) * r.dir[1] - (o.y - r.y) * r.dir[0]) < 18;
+      };
+      if (near(s.car) || s.rivals.some(o => o !== r && ACTIVE(o) && near(o))) {
+        r.dir = [-r.dir[0], -r.dir[1]];
+        r.face = r.dir;
+      }
       const was = r.x;
       let left = speed * dt;
       for (let n = 0; n < 8 && left > 0; n++) {
@@ -258,23 +306,7 @@
         r.x = found.x;
         r.claim = { stall: found, t: 0 };
       }
-      bump(s, r);
     });
-  }
-
-  function bump(s, r) {
-    const c = s.car;
-    const dx = r.x - c.x;
-    const dy = r.y - c.y;
-    if (Math.abs(dx) + Math.abs(dy) > 22 || s.stun > 0) return;
-    const mine = c.dir[0] * dx + c.dir[1] * dy > 0;
-    const theirs = r.dir[0] * -dx + r.dir[1] * -dy > 0;
-    if (mine && s.gas) crash(s, 'You hit another car');
-    else if (mine) c.dir = [0, 0];
-    if (mine || theirs) {
-      r.dir = [-r.dir[0], -r.dir[1]];
-      r.face = r.dir;
-    }
   }
 
   function update(s, dt) {
@@ -291,6 +323,8 @@
     s.time += dt;
     walk(s, dt);
     drive(s, dt);
+    settle(s, dt);
+    if (s.done > 0) return;
     others(s, dt);
     look(s);
     if (s.time >= limit(s)) {
@@ -299,84 +333,36 @@
     }
   }
 
-  const stopped = c => !c.dir[0] && !c.dir[1];
-
-  // Moving, an arrow steers. Stopped beside a stall, up or down pulls into it.
-  function turn(s, dir) {
-    const c = s.car;
-    if (s.stun > 0) return;
-    if (stopped(c) && dir[1]) {
-      const stall = s.stalls.find(p => beside(c, p) && p.side === dir[1]);
-      if (stall) {
-        park(s, stall);
-        return;
-      }
-    }
-    c.want = dir;
-    // Stopped part way along an aisle: pull away and turn at the junction.
-    if (stopped(c) && !open(c, dir)) {
-      c.dir = open(c, c.face) ? c.face : [-c.face[0], -c.face[1]];
-      c.face = c.dir;
-    }
-  }
-
-  function brake(s) {
-    s.car.dir = [0, 0];
-    s.car.want = null;
-  }
-
   const DIRS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const LETTERS = { a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown' };
 
+  // Arrows are held. The last one pressed wins.
   function key(s, name) {
-    if (s.done > 0 || s.stun > 0) return;
     const k = LETTERS[name] || name;
-    if (DIRS[k]) turn(s, DIRS[k]);
-    else if (k === 'Shift') s.gas = true;
-    else if (k === ' ') brake(s);
+    if (k === 'Shift') s.gas = true;
+    else if (DIRS[k]) s.held = [...s.held.filter(h => h !== k), k];
   }
 
   function lift(s, name) {
-    if (name === 'Shift') s.gas = false;
-  }
-
-  function tap(s, x, y) {
-    if (s.done > 0 || s.stun > 0 || s.gas) return;
-    const stall = s.stalls.find(p => Math.abs(x - p.x) <= STALL_W / 2 && Math.abs(y - p.y) <= 16);
-    if (stall && beside(s.car, stall)) {
-      brake(s);
-      park(s, stall);
+    if (name === 'all') {
+      s.held = [];
+      s.gas = false;
+    } else if (name === 'Shift') {
+      s.gas = false;
+    } else {
+      const k = LETTERS[name.toLowerCase()] || name;
+      s.held = s.held.filter(h => h !== k);
     }
   }
 
-  // Swiping anywhere on the screen steers, one turn for each stroke.
-  function grab(s, x, y) {
-    s.swipe = { x, y };
-    return true;
-  }
-
-  function carry(s, x, y) {
-    if (!s.swipe || s.done > 0) return;
-    const dx = x - s.swipe.x;
-    const dy = y - s.swipe.y;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 26) return;
-    turn(s, Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]);
-    s.swipe = { x, y };
-  }
-
-  function release(s) {
-    s.swipe = null;
-  }
-
   function buttons() {
-    const pad = (id, label, title, area) => ({ id, label, title, area, instant: true });
+    const pad = (id, label, title, area) => ({ id, label, title, area, hold: true });
     return [
-      pad('ArrowUp', '\u25B2', 'Up', 'up'),
-      pad('ArrowLeft', '\u25C0', 'Left', 'left'),
-      pad(' ', 'STOP', 'Brake', 'brake'),
-      pad('ArrowRight', '\u25B6', 'Right', 'right'),
-      pad('ArrowDown', '\u25BC', 'Down', 'down'),
-      { id: 'Shift', label: 'GAS', title: 'Hold to go fast', area: 'gas', hold: true }
+      pad('ArrowUp', '', 'Up', 'up'),
+      pad('ArrowLeft', '', 'Left', 'left'),
+      pad('ArrowRight', '', 'Right', 'right'),
+      pad('ArrowDown', '', 'Down', 'down'),
+      pad('Shift', 'GAS', 'Hold to go faster', 'gas')
     ];
   }
 
@@ -415,7 +401,7 @@
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(fy, fx));
-    if (small) ctx.scale(0.5, 0.7);
+    ctx.scale(small ? 0.45 : 0.82, small ? 0.65 : 0.94);
     box(ctx, -14, -8, 30, 19, 7, 'rgba(0, 0, 0, 0.35)');
     ctx.fillStyle = '#14161c';
     for (const wx of [-10, 6]) for (const wy of [-11, 7]) ctx.fillRect(wx, wy, 7, 4);
@@ -557,7 +543,7 @@
     const c = s.car;
     const [fx, fy] = c.face;
     if (!c.parked) {
-      if (s.gas && !stopped(c)) {
+      if (s.gas && s.moving) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
         for (let i = 1; i <= 3; i++) ctx.fillRect(c.x - fx * (16 + i * 9) + fy * (i - 2) * 6 - 3, c.y - fy * (16 + i * 9) + fx * (i - 2) * 6 - 1, 7, 2);
       }
@@ -574,15 +560,28 @@
     if (s.walker) person(ctx, s, s.walker);
     if (!c.parked) {
       glow(ctx, c.x + fx * 15, c.y + fy * 15, 14, 'rgba(255, 244, 180, 0.6)');
-      if (stopped(c) && s.stun <= 0 && s.stalls.some(p => beside(c, p))) {
-        // Stopped beside stalls: show which way pulls in.
-        for (const p of s.stalls.filter(q => beside(c, q) && !(lit(s, q) && q.car))) {
-          ctx.strokeStyle = '#ffd028';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(p.x - 15, p.y - 15, 30, 30);
-        }
+      if (s.inside > 0 && !s.ticketed) {
+        ctx.strokeStyle = '#7dff9b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, s.inside / 0.5));
+        ctx.stroke();
       }
       if (s.stun > 0) A.text(ctx, '✷', c.x, c.y - 18, 22, '#ff9a3c');
+    }
+
+    // The first night points at the stalls to drive into.
+    if (s.night === 1 && !c.parked) {
+      for (const p of s.stalls) {
+        if (p.car || !legal(s, p) || p.memory === undefined) continue;
+        ctx.strokeStyle = '#7dff9b';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = -s.time * 14;
+        ctx.strokeRect(p.x - 14, p.y - 14, 28, 28);
+        ctx.setLineDash([]);
+        A.text(ctx, 'P', p.x, p.y, 16, '#7dff9b');
+      }
     }
 
     // The entrance sign and the clock.
@@ -609,19 +608,14 @@
     id: 'parking',
     title: 'Find Hospital Parking',
     icon: 'parking',
-    hint: TOUCH ? 'Swipe or use the pad. Hold GAS to go fast. STOP, then up or down to park.' : 'Arrows drive. Hold Shift to go fast. Space stops, then up or down parks.',
-    intro: TOUCH
-      ? ['Swipe to steer. Hold GAS to go fast', 'STOP by a stall, then up or down']
-      : ['Arrows drive. Hold Shift to go fast', 'Space by a stall, then up or down'],
+    hint: TOUCH ? 'Hold an arrow to drive. Drive into an empty stall to park. Hold GAS to go faster.' : 'Hold an arrow to drive. Drive into an empty stall to park. Hold Shift to go faster.',
+    intro: ['Hold an arrow to drive. Drive into a stall to park', `Read the green sign. Hold ${TOUCH ? 'GAS' : 'Shift'} to go faster`],
+    holds: true,
     create,
     update,
     draw,
     key,
-    tap,
     lift,
-    grab,
-    carry,
-    release,
     button: key,
     buttons: TOUCH ? buttons : undefined,
     isOver: s => s.late || s.tickets >= 3 || s.crashes >= 3,
@@ -631,6 +625,7 @@
     overLine: s => `Nights on time ${s.made}`,
     ROWS,
     SIDES,
+    fits,
     legal
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -510,22 +510,55 @@ const checks = {
     assert.ok(idle.late && idle.made === 0);
 
     const s = parking.create();
-    const wrong = s.stalls.find(p => !p.car && !parking.legal(s, p));
-    for (let i = 0; i < 3; i++) {
-      Object.assign(s.car, { x: wrong.x, y: parking.ROWS[wrong.row], dir: [0, 0] });
-      parking.key(s, wrong.side < 0 ? 'ArrowUp' : 'ArrowDown');
+    s.rivals = [];
+    const wrong = s.stalls.filter(p => !p.car && !parking.legal(s, p));
+    for (const p of wrong.slice(0, 3)) {
+      Object.assign(s.car, { x: p.x, y: parking.ROWS[p.row] });
+      drivePark(s, p, 3);
     }
-    assert.strictEqual(s.tickets, 3);
+    assert.strictEqual(s.tickets, 3, 'one ticket for each wrong stall');
     assert.ok(parking.isOver(s));
   },
 
-  'parking: fast crashes at a wall and a corner, normal speed does not'() {
-    for (const [keys, crashes] of [[['Shift', 'ArrowRight'], 1], [['Shift', 'ArrowRight', 'ArrowUp'], 1], [['ArrowRight'], 0], [['ArrowRight', 'ArrowUp'], 0]]) {
+  'parking: parked cars and walls are solid, and only the gas makes a crash'() {
+    for (const [keys, crashes] of [[['ArrowDown'], 0], [['Shift', 'ArrowDown'], 1]]) {
       const s = parking.create();
       s.rivals = [];
+      s.nextWalker = 999;
+      const full = s.stalls.find(p => p.row === 1 && p.side > 0 && p.car && p.x === 141);
+      s.stalls.filter(p => p.row === 1 && p.side > 0).forEach(p => { p.car = '#888'; });
+      Object.assign(s.car, { x: full.x, y: 184 });
       keys.forEach(k => parking.key(s, k));
-      for (let f = 0; f < 300; f++) parking.update(s, DT);
-      assert.strictEqual(s.crashes, crashes, keys.join(' '));
+      for (let f = 0; f < 200; f++) parking.update(s, DT);
+      assert.ok(s.car.y <= 184 + 9, `drove into a parked car, y ${s.car.y}`);
+      assert.strictEqual(s.crashes, crashes);
+    }
+  },
+
+  'parking: letting go stops the car, and a corner only just missed is slid round'() {
+    const s = parking.create();
+    s.rivals = [];
+    Object.assign(s.car, { x: 45, y: 288 });
+    parking.key(s, 'ArrowUp');
+    for (let f = 0; f < 120; f++) parking.update(s, DT);
+    assert.ok(s.car.y < 260, `stuck at ${s.car.x},${s.car.y}`);
+    parking.lift(s, 'ArrowUp');
+    const y = s.car.y;
+    for (let f = 0; f < 60; f++) parking.update(s, DT);
+    assert.strictEqual(s.car.y, y);
+  },
+
+  'parking: random driving never puts the car inside anything solid'() {
+    const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Shift'];
+    for (let n = 0; n < 10; n++) {
+      const s = parking.create();
+      run(parking, s, 60, (state, f) => {
+        if (f % 20) return;
+        parking.lift(state, 'all');
+        parking.key(state, keys[Math.floor(Math.random() * 5)]);
+        parking.key(state, keys[Math.floor(Math.random() * 4)]);
+      });
+      if (!s.done) assert.ok(parking.fits(s, s.car.x, s.car.y), `inside a wall at ${s.car.x},${s.car.y}`);
     }
   },
 
@@ -535,33 +568,25 @@ const checks = {
       const s = parking.create();
       s.nextWalker = 999;
       const open = s.stalls.filter(p => !p.car && parking.legal(s, p));
-      for (let f = 0; f < 60 * 40; f++) parking.update(s, DT);
+      for (let f = 0; f < 60 * 50; f++) parking.update(s, DT);
       taken += open.filter(p => p.car).length;
     }
     assert.ok(taken > 20, `rivals took ${taken} of 80`);
   },
 
-  'parking: a driver who heads for open stalls gets through nights'() {
+  'parking: driving to open stalls gets through nights'() {
     let made = 0;
     let crashes = 0;
     for (let n = 0; n < 40; n++) {
       const s = parking.create();
       run(parking, s, 600, (state, f) => {
-        if (f % 6 || state.done > 0 || state.stun > 0) return;
+        if (f % 4 || state.done > 0) return;
         const c = state.car;
-        const free = state.stalls.filter(p => !p.car && parking.legal(state, p))
+        const open = state.stalls.filter(p => !p.car && parking.legal(state, p))
           .sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
-        const goal = free || (state.walker && state.walker.stall);
-        if (!goal) return;
-        const row = parking.ROWS[goal.row];
-        const moving = c.dir[0] || c.dir[1];
-        if (c.y !== row) {
-          // Stopped beside a stall, up or down would park, so roll on first.
-          if (!moving && !parking.SIDES.includes(c.x)) parking.key(state, 'ArrowLeft');
-          else parking.key(state, row < c.y ? 'ArrowUp' : 'ArrowDown');
-        } else if (Math.abs(c.x - goal.x) > 12) parking.key(state, goal.x < c.x ? 'ArrowLeft' : 'ArrowRight');
-        else if (moving) parking.key(state, ' ');
-        else if (!goal.car) parking.key(state, goal.side < 0 ? 'ArrowUp' : 'ArrowDown');
+        const goal = open || (state.walker && state.walker.stall);
+        parking.lift(state, 'all');
+        if (goal) toward(state, goal);
       });
       made += s.made;
       crashes += s.crashes;
@@ -582,6 +607,35 @@ const checks = {
     }
   }
 };
+
+// Holds the arrow that takes the parking car one step nearer a stall: to a
+// cross aisle, along it to the row, along the row, then in.
+function toward(s, p) {
+  const c = s.car;
+  const row = parking.ROWS[p.row];
+  const go = (there, here, less, more) => parking.key(s, there < here ? less : more);
+  if (Math.abs(c.x - p.x) <= 3 && Math.abs(c.y - row) < 40) {
+    if (open(p) || Math.abs(c.y - row) > 2) go(open(p) ? p.y : row, c.y, 'ArrowUp', 'ArrowDown');
+  } else if (Math.abs(c.y - row) <= 3) {
+    go(p.x, c.x, 'ArrowLeft', 'ArrowRight');
+  } else {
+    const side = parking.SIDES.reduce((a, b) => (Math.abs(b - c.x) < Math.abs(a - c.x) ? b : a));
+    const here = parking.ROWS.reduce((a, b) => (Math.abs(b - c.y) < Math.abs(a - c.y) ? b : a));
+    if (Math.abs(c.x - side) <= 3) go(row, c.y, 'ArrowUp', 'ArrowDown');
+    else if (Math.abs(c.y - here) > 2) go(here, c.y, 'ArrowUp', 'ArrowDown');
+    else go(side, c.x, 'ArrowLeft', 'ArrowRight');
+  }
+}
+
+const open = p => !p.car;
+
+// Drives from the aisle into a stall and waits there.
+function drivePark(s, p, seconds) {
+  parking.lift(s, 'all');
+  parking.key(s, p.side < 0 ? 'ArrowUp' : 'ArrowDown');
+  for (let f = 0; f < seconds * 60; f++) parking.update(s, DT);
+  parking.lift(s, 'all');
+}
 
 // Free places for a tool, best first: those covering the most hallway.
 function spots(s) {

@@ -562,9 +562,13 @@ kbd { display: inline-block; min-width: 28px; margin-right: 4px; padding: 3px 7p
 :is(.window-reader, .window-simulator) .controls .btn { flex: 1; justify-content: center; gap: 6px; min-height: 52px; font-weight: 700; }
 .window-reader .controls .btn { flex-direction: column; gap: 0; font-size: 20px; touch-action: none; user-select: none; }
 .groups:empty { display: none; }
-.window-parking .controls { display: grid; grid-template: ". up . ." 56px "left brake right gas" 56px ". down . gas" 56px / 64px 64px 64px 96px; justify-content: center; gap: 6px; }
-.window-parking .controls .btn { justify-content: center; font-size: 18px; font-weight: 700; touch-action: none; user-select: none; }
-.window-parking .controls [style*="gas"] { margin-left: 16px; color: #fff; background: #b3261e; border-color: #7d150f; }
+.window-parking .controls { display: grid; grid-template: ". up . ." 56px "left . right gas" 56px ". down . ." 56px / 56px 56px 56px 56px; justify-content: center; gap: 6px; }
+.window-parking .controls .btn { width: 56px; height: 56px; padding: 0; justify-content: center; align-items: center; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.window-parking .controls .btn:not([data-area="gas"]) span { border: 11px solid transparent; border-bottom: 17px solid currentColor; border-top: 0; }
+.window-parking .controls [data-area="left"] span { transform: rotate(-90deg); }
+.window-parking .controls [data-area="right"] span { transform: rotate(90deg); }
+.window-parking .controls [data-area="down"] span { transform: rotate(180deg); }
+.window-parking .controls [data-area="gas"] { color: #fff; background: #b3261e; border-color: #7d150f; }
 .window-parking canvas { touch-action: none; }
 .groups .btn { flex: 1; justify-content: center; font-weight: 700; }
 .dial { flex-wrap: nowrap; gap: 10px; padding: 2px 8px; font-size: 12px; font-weight: 700; }

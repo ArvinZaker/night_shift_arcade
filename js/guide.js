@@ -50,8 +50,8 @@
       keys: [[['1', '…', '7'], 'Pick a tool'], [['Space'], 'Send the wave'], [['U'], 'Upgrade'], [['M'], 'Move'], [['F'], 'Faster'], [['Esc'], 'Let go']]
     },
     parking: {
-      play: ['Park before 19:00 in a stall the green sign allows. The rule changes every night.', 'To park, stop beside an empty stall, then press up or down toward it.', 'Hold Shift or GAS to go fast. A fast turn, wall or car is a crash.', 'Other cars want the same stalls. Wait beside one first and it is yours.', 'Follow day staff to their cars. Three crashes or three tickets end the game.'],
-      keys: [[['\u2190', '\u2191', '\u2192', '\u2193'], 'Drive'], [['Shift'], 'Hold to go fast'], [['Space'], 'Stop'], [['Swipe'], 'Steer on a phone']]
+      play: ['Hold an arrow to drive. Let go to stop.', 'Drive into an empty stall the green sign allows to park. The rule changes every night.', 'Walls and cars are solid. With the gas down, hitting one is a crash.', 'Other cars want the same stalls. Wait beside one first and it is yours.', 'Park before 19:00. Three crashes or three tickets end the game.'],
+      keys: [[['\u2190', '\u2191', '\u2192', '\u2193'], 'Hold to drive'], [['Shift'], 'Hold to go faster']]
     },
     minesweeper: {
       play: ['Open every square without a germ.', 'A number counts the germs touching that square.'],
